@@ -85,6 +85,25 @@ class StartMutedVideoController extends Notifier<bool> {
   }
 }
 
+final checkUpdatesOnStartProvider =
+    NotifierProvider<CheckUpdatesOnStartController, bool>(CheckUpdatesOnStartController.new);
+
+class CheckUpdatesOnStartController extends Notifier<bool> {
+  static const _key = 'check_updates_on_start';
+
+  @override
+  bool build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return prefs.getBool(_key) ?? true;
+  }
+
+  Future<void> setEnabled(bool value) async {
+    if (state == value) return;
+    state = value;
+    await ref.read(sharedPreferencesProvider).setBool(_key, value);
+  }
+}
+
 // ---------------- Vault registry ----------------
 
 final vaultRegistryProvider = NotifierProvider<VaultRegistry, List<Vault>>(VaultRegistry.new);

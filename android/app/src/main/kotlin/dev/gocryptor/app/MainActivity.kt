@@ -120,6 +120,20 @@ class MainActivity : FlutterActivity() {
                         result.error("scan_failed", e.message ?: "Could not refresh media index.", null)
                     }
                 }
+                "openUrl" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrEmpty()) {
+                        result.error("bad_url", "Missing URL", null)
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("open_url_failed", e.message ?: "No app can open this link", null)
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

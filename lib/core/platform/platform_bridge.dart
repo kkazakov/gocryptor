@@ -66,6 +66,17 @@ class PlatformBridge {
     }
   }
 
+  Future<bool> openUrl(String url) async {
+    if (!_isAndroid) return false;
+    try {
+      return await _platformChannel.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<VideoProbeInfo> probeVideoInfo(int sessionId, String path) async {
     if (!_isAndroid) return const VideoProbeInfo(-1, null);
     try {

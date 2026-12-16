@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../core/storage/providers.dart';
+import '../../core/version.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -15,6 +16,7 @@ class SettingsScreen extends ConsumerWidget {
     final mode = ref.watch(themeModeProvider);
     final loopVideos = ref.watch(loopVideoProvider);
     final startMuted = ref.watch(startMutedVideoProvider);
+    final checkUpdates = ref.watch(checkUpdatesOnStartProvider);
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width >= 600 ? 32.0 : 24.0;
 
@@ -109,6 +111,27 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 30),
                 Text(
+                  'Updates',
+                  style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.muted),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: c.line),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 4, 10, 4),
+                  child: _SwitchRow(
+                    title: 'Check for updates on start',
+                    description: 'Ask when a newer GitHub release is available',
+                    value: checkUpdates,
+                    onChanged: (value) =>
+                        ref.read(checkUpdatesOnStartProvider.notifier).setEnabled(value),
+                  ),
+                ),
+                const SizedBox(height: 30),
+                Text(
                   'Privacy',
                   style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.muted),
                 ),
@@ -137,8 +160,8 @@ class SettingsScreen extends ConsumerWidget {
                       const SizedBox(height: 14),
                       _InfoRow(
                         icon: Icons.sd_storage_outlined,
-                        title: 'Nothing leaves the device',
-                        detail: 'No network access, no plaintext files written to disk.',
+                        title: 'Vault data stays on this device',
+                        detail: 'No accounts or uploads. Update checks contact GitHub only when enabled.',
                       ),
                     ],
                   ),
@@ -158,7 +181,7 @@ class SettingsScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                   child: Column(
                     children: [
-                      _AboutRow(label: 'Version', value: '0.3.0'),
+                      _AboutRow(label: 'Version', value: kGocryptorVersion),
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Divider(color: c.line, height: 1),

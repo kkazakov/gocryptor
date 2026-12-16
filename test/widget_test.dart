@@ -82,4 +82,18 @@ void main() {
     expect(container.read(startMutedVideoProvider), isFalse);
     expect(prefs.getBool('mute_videos'), isFalse);
   });
+
+  test('check-updates-on-start defaults on and persists off', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+    addTearDown(container.dispose);
+    expect(container.read(checkUpdatesOnStartProvider), isTrue);
+    await container.read(checkUpdatesOnStartProvider.notifier).setEnabled(false);
+    expect(container.read(checkUpdatesOnStartProvider), isFalse);
+    expect(prefs.getBool('check_updates_on_start'), isFalse);
+    await container.read(checkUpdatesOnStartProvider.notifier).setEnabled(true);
+    expect(container.read(checkUpdatesOnStartProvider), isTrue);
+    expect(prefs.getBool('check_updates_on_start'), isTrue);
+  });
 }

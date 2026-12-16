@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/crypto/session_controller.dart';
 import '../core/storage/providers.dart';
+import '../core/updates/update_checker.dart';
+import '../core/version.dart';
 import '../features/browser/browser_screen.dart';
 import '../features/browser/device_folder_picker_screen.dart';
 import '../features/browser/device_media_picker_screen.dart';
@@ -26,6 +28,7 @@ class GocryptorApp extends ConsumerStatefulWidget {
 class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
+  bool _updateDialogShown = false;
 
   @override
   void initState() {
@@ -70,6 +73,61 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
         ),
       ],
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeCheckForUpdates());
+  }
+
+  Future<void> _maybeCheckForUpdates() async {
+    if (_updateDialogShown) return;
+    if (!ref.read(checkUpdatesOnStartProvider)) return;
+    final info = await checkForUpdate();
+    if (!mounted || info == null) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (ref.read(vaultSessionProvider).isUnlocked) return;
+    final ctx = _navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    _updateDialogShown = true;
+    final open = await showDialog<bool>(
+      context: ctx,
+      barrierColor: ctx.colors.scrim,
+      builder: (dialogContext) {
+        final c = dialogContext.colors;
+        return AlertDialog(
+          backgroundColor: c.surface,
+          surfaceTintColor: Colors.transparent,
+          title: Text(
+            'Update available',
+            style: serifStyle(size: 26, color: c.ink),
+          ),
+          content: Text(
+            'Gocryptor ${info.version} is available on GitHub. You’re on $kGocryptorVersion.',
+            style: uiStyle(size: 13.5, color: c.muted, height: 1.5),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              style: TextButton.styleFrom(
+                foregroundColor: c.muted,
+                textStyle: uiStyle(size: 14, weight: FontWeight.w500),
+              ),
+              child: const Text('Later'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: TextButton.styleFrom(
+                foregroundColor: c.accent,
+                textStyle: uiStyle(size: 14, weight: FontWeight.w600),
+              ),
+              child: const Text('Open release'),
+            ),
+          ],
+        );
+      },
+    );
+    if (open == true && mounted) {
+      unawaited(ref.read(platformBridgeProvider).openUrl(info.releaseUrl.toString()));
+    }
   }
 
   @override
