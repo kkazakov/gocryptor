@@ -1,0 +1,57 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gocryptor/app/theme.dart';
+import 'package:gocryptor/core/storage/providers.dart';
+import 'package:gocryptor/features/vaults/home_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('home shows empty state and primary actions', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: MaterialApp(theme: lightTheme, home: const HomeScreen()),
+      ),
+    );
+    expect(find.text('Vaults'), findsOneWidget);
+    expect(find.text('Add folder'), findsOneWidget);
+    expect(find.text('New vault'), findsOneWidget);
+    expect(find.text('No encrypted folders yet'), findsOneWidget);
+    expect(find.textContaining('quiet place'), findsOneWidget);
+  });
+
+  test('theme mode persists and defaults to system', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+    addTearDown(container.dispose);
+    expect(container.read(themeModeProvider), ThemeMode.system);
+    await container.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
+    expect(container.read(themeModeProvider), ThemeMode.dark);
+    expect(prefs.getString('theme_mode'), 'dark');
+    await container.read(themeModeProvider.notifier).setMode(ThemeMode.light);
+    expect(prefs.getString('theme_mode'), 'light');
+    await container.read(themeModeProvider.notifier).setMode(ThemeMode.system);
+    expect(prefs.getString('theme_mode'), 'system');
+  });
+
+  test('vault registry adds, dedupes, touches and removes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+    addTearDown(container.dispose);
+    final registry = container.read(vaultRegistryProvider.notifier);
+    final added = await registry.add(name: 'Field Notes', path: '/storage/emulated/0/Documents/Field Notes');
+    expect(added, isNotNull);
+    expect(container.read(vaultRegistryProvider), hasLength(1));
+    final duplicate = await registry.add(name: 'Again', path: '/storage/emulated/0/Documents/Field Notes');
+    expect(duplicate, isNull);
+    await registry.touch(added!.id);
+    expect(container.read(vaultRegistryProvider).single.lastOpenedAt, isNotNull);
+    await registry.remove(added.id);
+    expect(container.read(vaultRegistryProvider), isEmpty);
+  });
+}

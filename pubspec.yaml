@@ -1,0 +1,42 @@
+name: gocryptor
+description: "Gocryptor — a quiet vault for gocryptfs folders on Android."
+publish_to: 'none'
+
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.1
+  shared_preferences: ^2.5.6
+  ffi: ^2.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Familjen Grotesk
+      fonts:
+        - asset: assets/fonts/FamiljenGrotesk-400.ttf
+          weight: 400
+        - asset: assets/fonts/FamiljenGrotesk-500.ttf
+          weight: 500
+        - asset: assets/fonts/FamiljenGrotesk-600.ttf
+          weight: 600
+        - asset: assets/fonts/FamiljenGrotesk-700.ttf
+          weight: 700
+    - family: Instrument Serif
+      fonts:
+        - asset: assets/fonts/InstrumentSerif-Regular.ttf
+        - asset: assets/fonts/InstrumentSerif-Italic.ttf
+          style: italic
