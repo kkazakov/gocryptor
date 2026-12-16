@@ -13,6 +13,8 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final mode = ref.watch(themeModeProvider);
+    final loopVideos = ref.watch(loopVideoProvider);
+    final startMuted = ref.watch(startMutedVideoProvider);
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width >= 600 ? 32.0 : 24.0;
 
@@ -75,6 +77,38 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 30),
                 Text(
+                  'Playback',
+                  style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.muted),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: c.line),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 4, 10, 4),
+                  child: Column(
+                    children: [
+                      _SwitchRow(
+                        title: 'Loop videos',
+                        description: 'Replay a video from the start when it ends',
+                        value: loopVideos,
+                        onChanged: (value) => ref.read(loopVideoProvider.notifier).setLoop(value),
+                      ),
+                      Divider(color: c.line, height: 1),
+                      _SwitchRow(
+                        title: 'Start videos muted',
+                        description: 'Open videos with sound off',
+                        value: startMuted,
+                        onChanged: (value) =>
+                            ref.read(startMutedVideoProvider.notifier).setStartMuted(value),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 30),
+                Text(
                   'Privacy',
                   style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.muted),
                 ),
@@ -124,7 +158,7 @@ class SettingsScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                   child: Column(
                     children: [
-                      _AboutRow(label: 'Version', value: '0.2.0'),
+                      _AboutRow(label: 'Version', value: '0.3.0'),
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Divider(color: c.line, height: 1),
@@ -142,6 +176,43 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.title,
+    required this.description,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String description;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: uiStyle(size: 14.5, weight: FontWeight.w500, color: c.ink)),
+                const SizedBox(height: 3),
+                Text(description, style: uiStyle(size: 12.5, color: c.muted)),
+              ],
+            ),
+          ),
+          Switch(value: value, onChanged: onChanged),
+        ],
       ),
     );
   }

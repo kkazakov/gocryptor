@@ -37,6 +37,8 @@ class _VideoViewerScreenState extends ConsumerState<VideoViewerScreen> {
   static const Color _inkLight = Color(0xFFE9EFEA);
 
   late final String _id;
+  late final bool _loop;
+  late final bool _startMuted;
   StreamSubscription<Map<String, dynamic>>? _events;
   Timer? _ticker;
   Timer? _hideTimer;
@@ -59,6 +61,9 @@ class _VideoViewerScreenState extends ConsumerState<VideoViewerScreen> {
   void initState() {
     super.initState();
     _id = 'video-${DateTime.now().microsecondsSinceEpoch}';
+    _loop = ref.read(loopVideoProvider);
+    _startMuted = ref.read(startMutedVideoProvider);
+    _muted = _startMuted;
     _events = _bridge.videoEvents.listen(_onEvent);
     _ticker = Timer.periodic(const Duration(milliseconds: 220), (_) => _pollPosition());
   }
@@ -236,6 +241,8 @@ class _VideoViewerScreenState extends ConsumerState<VideoViewerScreen> {
                 'id': _id,
                 'sessionId': widget.args.sessionId,
                 'path': widget.args.entry.path,
+                'loop': _loop,
+                'muted': _startMuted,
               },
               creationParamsCodec: const StandardMessageCodec(),
             ),

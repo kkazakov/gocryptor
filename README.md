@@ -12,13 +12,15 @@ Built with Flutter, a small MIT-licensed Go crypto core (vendored [libgocryptfs]
 - **Create new vaults** — pick an empty folder, set a name and password; a standard gocryptfs v2 vault is initialised (AES-256-GCM, or XChaCha20-Poly1305 when the CPU lacks AES acceleration).
 - **Unlock** — password is verified on a worker isolate; wrong password, corrupt vault and missing-permission states are shown inline. Passwords are zeroed right after use and never stored.
 - **Browse** — folders, images, videos and other files; grid and list modes (remembered per vault), natural sorting, breadcrumbs, folder tree, loading/empty/error states.
-- **View** — in-app image viewer (swipe between images, double-tap/pinch zoom, tablet filmstrip and arrows) and in-app video player (streamed and seekable straight from the encrypted file via a custom Media3 `DataSource`; no plaintext temp files).
+- **View** — in-app image viewer (swipe between images, anchored zoom, tablet filmstrip and arrows) with **animated GIF playback**, and in-app video player (streamed and seekable straight from the encrypted file via a custom Media3 `DataSource`; no plaintext temp files). Video playback has a mute/unmute button in the player controls. Settings has **Loop videos** (default off) and **Start videos muted** (default off).
 - **Create folders** inside a vault and inside device export destinations.
 - **Add photos & videos from the device** via a built-in in-app media picker (no system picker activity while unlocked, so strict locking stays intact). Files are encrypted directly into the current folder; duplicate names get ` (1)`, ` (2)`, …
 - **Copy / move photos and videos** to another folder inside the vault (long-press an image or video tile/row).
 - **Strict auto-lock** — locks on any loss of foreground focus (`inactive` / `hidden` / `paused`): closes file handles, wipes keys, pops viewers, clears decrypted caches. `FLAG_SECURE` hides screenshots and the recents preview while unlocked. Manual lock button in the browser header / sidebar.
 - **Adaptive layout** — single pane on phones, two-pane folder tree + content on tablets (≥ 840 dp); centered dialogs instead of bottom sheets on wide screens.
 - **Light / Dark / Automatic theme** in Settings (Automatic is the default and follows the system).
+- **Loop videos** setting in Settings (default off): repeats a video while the viewer is open until you lock or leave.
+- **Start videos muted** setting in Settings (default off): new videos open with sound off; the player's mute/unmute button toggles audio at any time.
 - **No network permission** in release builds; nothing leaves the device.
 
 ## Scope (v1)
@@ -41,6 +43,8 @@ Captured on Android 15 virtual devices (phone 1080×2400, tablet 1280×800):
 | ![Device media](docs/screenshots/phone_media_move_select.png) Copy/Move picker | ![Delete](docs/screenshots/phone_delete_confirm.png) Delete photo | ![Remove vault](docs/screenshots/phone_remove_from_app.png) Remove vault from app |
 
 Dark theme: [home](docs/screenshots/phone_home_dark.png) · [browser grid](docs/screenshots/phone_browser_grid_dark.png) · [settings](docs/screenshots/phone_settings_dark.png)
+
+Playback: [GIF viewer](docs/screenshots/phone_gif_viewer.png) · [start muted](docs/screenshots/phone_video_muted.png) · [looping](docs/screenshots/phone_video_loop.png) · [ended (loop off)](docs/screenshots/phone_video_ended.png) · [playback settings](docs/screenshots/phone_settings_playback.png)
 
 More captures (permission dialog, create-vault issues, folder destination, import picker, etc.) are in [`docs/screenshots/`](docs/screenshots/).
 
@@ -102,7 +106,7 @@ test/                         unit tests, host FFI integration tests, fixtures c
 ## Verification
 
 - `flutter analyze` — clean.
-- `flutter test` — 14 tests: model/sorting/format helpers, theme/registry persistence, and host FFI integration tests against reference volumes created by upstream `gocryptfs` v2.7.0 (AES-GCM, XChaCha20, plaintext names, long names; unlock/wrong password, listing, decryption, mkdir, file/folder copy, rename, whole-folder copy/move, export copy/move, folder import copy/move, delete, create-vault).
+- `flutter test` — 16 tests: model/sorting/format helpers, theme/registry persistence, and host FFI integration tests against reference volumes created by upstream `gocryptfs` v2.7.0 (AES-GCM, XChaCha20, plaintext names, long names; unlock/wrong password, listing, decryption, mkdir, file/folder copy, rename, whole-folder copy/move, export copy/move, folder import copy/move, delete, create-vault) plus GIF classification and the loop-video setting.
 - Emulator end-to-end (Android 15 phone + tablet AVDs): add folder via SAF, create vault, unlock/wrong password, grid/list, image swipe + double-tap zoom, tablet filmstrip, video playback with JNI DataSource, new folder, in-app media import (copy), media Move mode, folder import (copy + move), folder copy/move inside vault, export folder copy + move out to device, delete photo, remove vault via long-press — then verified with upstream `gocryptfs` on the host that the resulting vault decrypts and imported/copied/moved/exported files are byte-identical; device source deletion and MediaStore refresh were checked for Move operations.
 - Release build checked: no `INTERNET`/`ACCESS_NETWORK_STATE`; `FLAG_SECURE` active while unlocked (screencap returns black) and cleared on lock; release-mode JNI (video thumbnails/playback) works after R8.
 - 16 KB page alignment verified on both ELF shared libraries.

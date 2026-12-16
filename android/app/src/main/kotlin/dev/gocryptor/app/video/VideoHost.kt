@@ -147,6 +147,8 @@ class VideoPlatformView(
     private val id = params["id"] as String
     private val sessionId = (params["sessionId"] as Number).toInt()
     private val path = params["path"] as String
+    private val loop = params["loop"] as? Boolean ?: false
+    private val startMuted = params["muted"] as? Boolean ?: false
     private val player: ExoPlayer = ExoPlayer.Builder(context).build()
     private val playerView: PlayerView = PlayerView(context)
 
@@ -155,6 +157,8 @@ class VideoPlatformView(
         playerView.setShutterBackgroundColor(android.graphics.Color.BLACK)
         playerView.setKeepContentOnPlayerReset(true)
         playerView.player = player
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        player.volume = if (startMuted) 0f else 1f
         val mediaSource = ProgressiveMediaSource.Factory(GocryptfsDataSource.Factory(sessionId, path))
             .createMediaSource(MediaItem.fromUri(Uri.parse("gocryptfs://vault/" + Uri.encode(path))))
         player.setMediaSource(mediaSource)

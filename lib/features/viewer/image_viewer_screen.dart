@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
+import '../../core/crypto/native_core.dart';
 import '../../core/crypto/session_controller.dart';
 import '../../core/models/entry.dart';
 
@@ -420,11 +421,16 @@ class _ZoomablePageState extends State<_ZoomablePage> {
   static const double _zoomScale = 2.4;
   final TransformationController _controller = TransformationController();
   Future<ui.Image?>? _future;
+  Future<Uint8List>? _gifFuture;
   Offset _tapPosition = Offset.zero;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.entry.isGif) {
+      _gifFuture ??= readFileInBackground(widget.sessionId, widget.entry.path);
+      return;
+    }
     if (_future == null) {
       final size = MediaQuery.sizeOf(context);
       final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -437,6 +443,31 @@ class _ZoomablePageState extends State<_ZoomablePage> {
       );
     }
   }
+
+  Widget _spinner() => const Center(
+        child: SizedBox(
+          width: 26,
+          height: 26,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.2,
+            valueColor: AlwaysStoppedAnimation(Color(0xFF86D4AE)),
+          ),
+        ),
+      );
+
+  Widget _errorWidget() => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.broken_image_outlined, size: 34, color: Color(0xFF96A79C)),
+            const SizedBox(height: 12),
+            Text(
+              'Couldn’t decode this image',
+              style: uiStyle(size: 13.5, color: const Color(0xFFE9EFEA)),
+            ),
+          ],
+        ),
+      );
 
   @override
   void didUpdateWidget(covariant _ZoomablePage oldWidget) {
@@ -460,40 +491,34 @@ class _ZoomablePageState extends State<_ZoomablePage> {
   @override
   Widget build(BuildContext context) {
     final image = SizedBox.expand(
-      child: FutureBuilder<ui.Image?>(
-        future: _future,
-        builder: (context, snapshot) {
-          final decoded = snapshot.data;
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(
-              child: SizedBox(
-                width: 26,
-                height: 26,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.2,
-                  valueColor: AlwaysStoppedAnimation(Color(0xFF86D4AE)),
-                ),
-              ),
-            );
-          }
-          if (decoded == null) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.broken_image_outlined, size: 34, color: Color(0xFF96A79C)),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Couldn’t decode this image',
-                    style: uiStyle(size: 13.5, color: const Color(0xFFE9EFEA)),
-                  ),
-                ],
-              ),
-            );
-          }
-          return RawImage(image: decoded, fit: BoxFit.contain, filterQuality: FilterQuality.medium);
-        },
-      ),
+      child: widget.entry.isGif
+          ? FutureBuilder<Uint8List>(
+              future: _gifFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) return _spinner();
+                final bytes = snapshot.data;
+                if (bytes == null || bytes.isEmpty) return _errorWidget();
+                // Image.memory drives Flutter's multi-frame GIF decoder (loops indefinitely).
+                return Image.memory(
+                  bytes,
+                  fit: BoxFit.contain,
+                  width: double.infinity,
+                  height: double.infinity,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, _, _) => _errorWidget(),
+                );
+              },
+            )
+          : FutureBuilder<ui.Image?>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) return _spinner();
+                final decoded = snapshot.data;
+                if (decoded == null) return _errorWidget();
+                return RawImage(image: decoded, fit: BoxFit.contain, filterQuality: FilterQuality.medium);
+              },
+            ),
     );
 
     if (!widget.zoomed) {

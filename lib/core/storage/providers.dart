@@ -46,6 +46,45 @@ class ThemeModeController extends Notifier<ThemeMode> {
       };
 }
 
+// ---------------- Playback ----------------
+
+final loopVideoProvider = NotifierProvider<LoopVideoController, bool>(LoopVideoController.new);
+
+class LoopVideoController extends Notifier<bool> {
+  static const _key = 'loop_video';
+
+  @override
+  bool build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return prefs.getBool(_key) ?? false;
+  }
+
+  Future<void> setLoop(bool value) async {
+    if (state == value) return;
+    state = value;
+    await ref.read(sharedPreferencesProvider).setBool(_key, value);
+  }
+}
+
+final startMutedVideoProvider =
+    NotifierProvider<StartMutedVideoController, bool>(StartMutedVideoController.new);
+
+class StartMutedVideoController extends Notifier<bool> {
+  static const _key = 'mute_videos';
+
+  @override
+  bool build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return prefs.getBool(_key) ?? false;
+  }
+
+  Future<void> setStartMuted(bool value) async {
+    if (state == value) return;
+    state = value;
+    await ref.read(sharedPreferencesProvider).setBool(_key, value);
+  }
+}
+
 // ---------------- Vault registry ----------------
 
 final vaultRegistryProvider = NotifierProvider<VaultRegistry, List<Vault>>(VaultRegistry.new);

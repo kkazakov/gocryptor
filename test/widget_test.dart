@@ -54,4 +54,32 @@ void main() {
     await registry.remove(added.id);
     expect(container.read(vaultRegistryProvider), isEmpty);
   });
+
+  test('video loop setting defaults off and persists', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+    addTearDown(container.dispose);
+    expect(container.read(loopVideoProvider), isFalse);
+    await container.read(loopVideoProvider.notifier).setLoop(true);
+    expect(container.read(loopVideoProvider), isTrue);
+    expect(prefs.getBool('loop_video'), isTrue);
+    await container.read(loopVideoProvider.notifier).setLoop(false);
+    expect(container.read(loopVideoProvider), isFalse);
+    expect(prefs.getBool('loop_video'), isFalse);
+  });
+
+  test('start-muted setting defaults off and persists', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+    addTearDown(container.dispose);
+    expect(container.read(startMutedVideoProvider), isFalse);
+    await container.read(startMutedVideoProvider.notifier).setStartMuted(true);
+    expect(container.read(startMutedVideoProvider), isTrue);
+    expect(prefs.getBool('mute_videos'), isTrue);
+    await container.read(startMutedVideoProvider.notifier).setStartMuted(false);
+    expect(container.read(startMutedVideoProvider), isFalse);
+    expect(prefs.getBool('mute_videos'), isFalse);
+  });
 }

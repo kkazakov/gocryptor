@@ -63,6 +63,7 @@ class VaultEntry {
   bool get isFolder => kind == EntryKind.folder;
   bool get isImage => kind == EntryKind.image;
   bool get isVideo => kind == EntryKind.video;
+  bool get isGif => extension == 'gif';
 
   String get extension {
     final dot = name.lastIndexOf('.');

@@ -27,6 +27,9 @@ void main() {
       expect(make('Photos', 0x41ED).kind, EntryKind.folder);
       expect(make('a.JPG', 0x81A4).kind, EntryKind.image);
       expect(make('b.webp', 0x81A4).kind, EntryKind.image);
+      expect(make('anim.GIF', 0x81A4).kind, EntryKind.image);
+      expect(make('anim.GIF', 0x81A4).isGif, isTrue);
+      expect(make('a.JPG', 0x81A4).isGif, isFalse);
       expect(make('c.MP4', 0x81A4).kind, EntryKind.video);
       expect(make('d.mkv', 0x81A4).kind, EntryKind.video);
       expect(make('e.pdf', 0x81A4).kind, EntryKind.other);
