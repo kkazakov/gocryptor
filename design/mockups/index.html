@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gocryptor — Design direction & mockups</title>
+<style>
+  @font-face { font-family: 'Familjen Grotesk'; src: url('assets/fonts/FamiljenGrotesk-400.woff2') format('woff2'); font-weight: 400 700; font-style: normal; font-display: block; }
+  @font-face { font-family: 'Instrument Serif'; src: url('assets/fonts/InstrumentSerif-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+  @font-face { font-family: 'Instrument Serif'; src: url('assets/fonts/InstrumentSerif-400i.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: block; }
+
+  :root {
+    --board: #dfe5de;
+    --paper: #f4f6f2;
+    --surface: #ffffff;
+    --surface2: #e9efe9;
+    --tile: #e5ede6;
+    --ink: #13201a;
+    --muted: #5e6e64;
+    --faint: #8b9a90;
+    --line: #d9e1da;
+    --pine: #1e6b4e;
+    --pine-deep: #15503a;
+    --pine-ink: #f3f8f5;
+    --mint: #86d4ae;
+    --brass: #a56b2a;
+    --danger: #b3382c;
+    --night: #0a0f0c;
+    --night2: #121a16;
+    --night3: #1a251f;
+    --ink-d: #e9efea;
+    --muted-d: #96a79c;
+    --line-d: #24332b;
+    --bezel: #1a221e;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #c9d2c8; }
+  body { font-family: 'Familjen Grotesk', sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .serif { font-family: 'Instrument Serif', serif; font-weight: 400; letter-spacing: -0.012em; }
+  svg.ic { width: 22px; height: 22px; display: block; flex: none; }
+  svg.ic.sm { width: 18px; height: 18px; }
+  svg.ic.xs { width: 13px; height: 13px; }
+  svg.ic.lg { width: 26px; height: 26px; }
+  button { font: inherit; color: inherit; background: none; border: 0; }
+
+  /* ---------- board chrome ---------- */
+  .board { width: 1840px; background: var(--board); padding: 46px 46px 56px; }
+  .board + .board { border-top: 1px solid #c3cdc2; }
+  .masthead { display: flex; justify-content: space-between; align-items: flex-end; gap: 60px; padding-bottom: 34px; }
+  .kicker { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0.01em; margin-bottom: 10px; }
+  .masthead h1 { font-size: 68px; line-height: 0.95; letter-spacing: -0.02em; }
+  .tagline { margin-top: 14px; font-size: 15px; line-height: 1.5; color: var(--muted); max-width: 560px; }
+  .meta { display: grid; grid-template-columns: auto auto; gap: 6px 22px; font-size: 13px; line-height: 1.45; color: var(--ink); padding-bottom: 6px; }
+  .meta span { color: var(--faint); display: block; font-size: 11.5px; }
+  .meta > div { padding-right: 14px; }
+
+  .sec-head { display: flex; align-items: baseline; gap: 18px; padding: 18px 0 24px; }
+  .sec-num { font-size: 22px; color: var(--pine); font-style: italic; }
+  .sec-head h2 { font-size: 34px; line-height: 1; }
+  .sec-rule { flex: 1; height: 1px; background: #c3cdc2; align-self: center; }
+  .sec-note { font-size: 13px; color: var(--muted); max-width: 380px; text-align: right; line-height: 1.4; }
+
+  /* ---------- device frames ---------- */
+  .row { display: flex; gap: 36px; align-items: flex-start; }
+  .phone { width: 410px; flex: none; }
+  .phone .bezel { width: 410px; height: 864px; padding: 10px; border-radius: 54px; background: var(--bezel); box-shadow: 0 34px 60px -26px rgba(12, 22, 17, .45), 0 2px 0 rgba(255, 255, 255, .08) inset, 0 0 0 1px #0e1411; }
+  .phone .screen { width: 390px; height: 844px; border-radius: 44px; overflow: hidden; position: relative; background: var(--paper); }
+  .tablet { width: 1204px; flex: none; }
+  .tablet .bezel { width: 1204px; height: 844px; padding: 12px; border-radius: 36px; background: var(--bezel); box-shadow: 0 34px 60px -26px rgba(12, 22, 17, .45), 0 2px 0 rgba(255, 255, 255, .08) inset, 0 0 0 1px #0e1411; }
+  .tablet .screen { width: 1180px; height: 820px; border-radius: 24px; overflow: hidden; position: relative; background: var(--paper); }
+
+  .cap { display: flex; gap: 12px; margin-top: 18px; padding-right: 6px; }
+  .cap-k { font-family: 'Instrument Serif', serif; font-style: italic; font-size: 19px; color: var(--pine); line-height: 1.1; width: 26px; flex: none; }
+  .cap b { display: block; font-size: 14.5px; font-weight: 600; letter-spacing: -0.005em; }
+  .cap p { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin-top: 3px; }
+
+  /* ---------- shared screen atoms ---------- */
+  .screen { font-family: 'Familjen Grotesk', sans-serif; font-size: 14px; color: var(--ink); }
+  .sb { height: 38px; padding: 0 24px 0 28px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; letter-spacing: .01em; position: relative; z-index: 5; }
+  .sb-icons { display: flex; align-items: center; gap: 6px; }
+  .sb svg { display: block; }
+  .on-dark .sb, .screen.dark .sb { color: var(--ink-d); }
+  .gesture { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 124px; height: 4px; border-radius: 4px; background: rgba(19, 32, 26, .28); z-index: 20; }
+  .screen.dark .gesture { background: rgba(255, 255, 255, .38); }
+
+  .mark { width: 30px; height: 30px; border-radius: 9px; background: var(--pine); color: var(--pine-ink); display: grid; place-items: center; font-family: 'Instrument Serif', serif; font-size: 21px; line-height: 1; padding-bottom: 2px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brandname { font-size: 15px; font-weight: 600; letter-spacing: .005em; }
+
+  .btn { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; height: 54px; border-radius: 16px; font-size: 15px; font-weight: 600; letter-spacing: .002em; }
+  .btn.primary { background: var(--pine); color: var(--pine-ink); box-shadow: 0 14px 26px -14px rgba(30, 107, 78, .65); }
+  .btn.ghost { background: var(--surface); border: 1px solid var(--line); color: var(--ink); height: 46px; border-radius: 13px; font-size: 14px; }
+
+  .iconbtn { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; color: var(--ink); flex: none; }
+
+  /* ---------- home ---------- */
+  .home-top { padding: 10px 24px 0; }
+  .home-body { padding: 24px 24px 0; }
+  .display { font-size: 48px; line-height: 1; letter-spacing: -0.02em; }
+  .lede { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+  .vault-list { margin-top: 26px; }
+  .vault-row { display: flex; align-items: center; gap: 14px; padding: 17px 0; border-bottom: 1px solid var(--line); }
+  .vault-row:first-child { border-top: 1px solid var(--line); }
+  .vault-ico { width: 48px; height: 48px; border-radius: 14px; background: var(--tile); color: var(--pine); display: grid; place-items: center; flex: none; }
+  .vault-txt { flex: 1; min-width: 0; }
+  .vault-name { font-size: 16px; font-weight: 600; letter-spacing: -0.005em; }
+  .vault-path { font-size: 12.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vault-row .chev { color: var(--faint); width: 18px; height: 18px; }
+  .home-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 24px 36px; background: linear-gradient(to top, var(--paper) 72%, rgba(244, 246, 242, 0)); }
+  .home-bottom .btn { margin-top: 22px; }
+
+  /* ---------- sheets ---------- */
+  .scrim { position: absolute; inset: 0; background: rgba(9, 16, 12, .48); z-index: 3; }
+  .underlay { position: absolute; inset: 0; z-index: 1; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--surface); border-radius: 30px 30px 0 0; padding: 10px 24px 34px; box-shadow: 0 -24px 60px -20px rgba(8, 16, 12, .35); }
+  .handle { width: 38px; height: 4px; border-radius: 4px; background: #d2dad3; margin: 0 auto 20px; }
+  .sheet .display { font-size: 32px; line-height: 1.05; margin-top: 16px; }
+  .sheet-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .obj-row { display: flex; align-items: center; gap: 13px; margin-top: 20px; }
+  .obj-row .vault-ico { width: 46px; height: 46px; border-radius: 13px; }
+  .obj-path { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; word-break: break-all; }
+  .found { display: flex; align-items: center; gap: 9px; margin-top: 18px; font-size: 13px; color: var(--pine-deep); font-weight: 500; }
+  .tick { width: 22px; height: 22px; border-radius: 50%; background: #e2efe7; color: var(--pine); display: grid; place-items: center; flex: none; }
+  .tick svg { width: 13px; height: 13px; }
+  .sheet-actions { margin-top: 22px; }
+  .sheet-cancel { display: block; width: 100%; height: 46px; font-size: 14.5px; font-weight: 500; color: var(--muted); margin-top: 4px; }
+  .field-label { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-top: 24px; }
+  .field { display: flex; align-items: center; height: 56px; border-radius: 16px; background: #eef2ee; border: 1px solid #dfe6df; padding: 0 12px 0 18px; margin-top: 8px; }
+  .dots { flex: 1; font-size: 19px; letter-spacing: 3px; color: var(--ink); padding-top: 4px; }
+  .field .eye { color: var(--muted); }
+  .unlock-actions { margin-top: 18px; }
+  .sheet-hint { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--faint); margin-top: 14px; }
+
+  /* ---------- browser ---------- */
+  .b-top { display: flex; align-items: center; justify-content: space-between; padding: 4px 12px 0; height: 46px; }
+  .crumb { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); min-width: 0; white-space: nowrap; }
+  .crumb b { color: var(--ink); font-weight: 500; }
+  .b-head { padding: 8px 22px 14px; }
+  .b-title { font-size: 38px; line-height: 1; letter-spacing: -0.02em; }
+  .b-tools { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .count { font-size: 12.5px; color: var(--muted); }
+  .seg { display: flex; background: #e6ece7; border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg span { width: 40px; height: 31px; display: grid; place-items: center; border-radius: 9px; color: #68786e; }
+  .seg .seg-on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(15, 25, 20, .16); }
+  .seg svg { width: 18px; height: 18px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 0 16px; }
+  .tile { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--tile); }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile.folder { display: flex; flex-direction: column; justify-content: space-between; padding: 11px 12px 11px; background: var(--tile); border: 1px solid #d7e0d8; color: var(--pine); }
+  .tile.folder .fname { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.15; }
+  .tile .dur { position: absolute; right: 7px; bottom: 7px; background: rgba(9, 15, 12, .74); color: #fff; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; padding: 3px 6px; border-radius: 7px; }
+  .tile .playdot { position: absolute; inset: 0; display: grid; place-items: center; }
+  .tile .playdot i { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: var(--ink); display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
+  .tile .playdot svg { width: 13px; height: 13px; margin-left: 1px; }
+
+  /* list */
+  .rows { padding: 2px 20px 0; }
+  .row-item { display: flex; align-items: center; gap: 13px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+  .row-item:first-child { border-top: 1px solid var(--line); }
+  .rthumb { width: 46px; height: 46px; border-radius: 11px; object-fit: cover; display: block; flex: none; }
+  .rtile { width: 46px; height: 46px; border-radius: 11px; background: var(--tile); display: grid; place-items: center; color: var(--pine); flex: none; }
+  .rtile.plain { background: var(--surface2); color: var(--muted); }
+  .rtxt { flex: 1; min-width: 0; }
+  .rname { font-size: 14.5px; font-weight: 500; letter-spacing: -0.003em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rmeta { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-item .chev { width: 17px; height: 17px; color: var(--faint); }
+  .vdur { font-size: 10.5px; font-weight: 600; color: var(--muted); }
+
+  /* ---------- dark viewer ---------- */
+  .screen.dark { background: var(--night); color: var(--ink-d); }
+  .viewer .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #070b09; }
+  .v-shade { position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
+  .v-shade.top { top: 0; height: 190px; background: linear-gradient(to bottom, rgba(4, 8, 6, .72), rgba(4, 8, 6, 0)); }
+  .v-shade.bot { bottom: 0; height: 230px; background: linear-gradient(to top, rgba(4, 8, 6, .82), rgba(4, 8, 6, 0)); }
+  .v-top { position: absolute; top: 38px; left: 0; right: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 0; }
+  .v-top .iconbtn { color: var(--ink-d); }
+  .v-title { text-align: center; line-height: 1.2; }
+  .v-name { font-size: 14px; font-weight: 600; }
+  .v-count { font-size: 11.5px; color: rgba(233, 239, 234, .62); margin-top: 2px; }
+  .v-top .sp { width: 40px; }
+
+  /* video */
+  .vid-stage { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-56%); aspect-ratio: 16 / 9; background: #000; }
+  .vid-stage img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .92; }
+  .bigplay { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 66px; height: 66px; border-radius: 50%; background: rgba(255, 255, 255, .16); border: 1.5px solid rgba(255, 255, 255, .55); display: grid; place-items: center; color: #fff; backdrop-filter: blur(6px); }
+  .bigplay svg { width: 24px; height: 24px; margin-left: 3px; }
+  .v-controls { position: absolute; left: 0; right: 0; bottom: 30px; z-index: 6; padding: 0 22px; }
+  .bar { height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .24); position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 29%; background: var(--mint); border-radius: 3px; }
+  .bar b { position: absolute; left: 29%; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 2px 6px rgba(0, 0, 0, .4); }
+  .v-ctl-row { display: flex; align-items: center; gap: 16px; margin-top: 14px; color: var(--ink-d); }
+  .v-ctl-row .time { font-size: 12px; color: rgba(233, 239, 234, .82); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+  .v-ctl-row .sp { flex: 1; }
+  .v-ctl-row svg { width: 21px; height: 21px; }
+  .v-meta { position: absolute; left: 22px; right: 22px; bottom: 118px; z-index: 6; display: flex; justify-content: space-between; font-size: 11.5px; color: rgba(233, 239, 234, .6); }
+
+  /* ---------- tablet ---------- */
+  .t-layout { display: flex; height: 782px; }
+  .t-side { width: 292px; flex: none; background: #fbfcfa; border-right: 1px solid var(--line); padding: 18px 18px 22px; display: flex; flex-direction: column; }
+  .t-side-top { display: flex; align-items: center; justify-content: space-between; }
+  .t-side-top .mark { width: 27px; height: 27px; font-size: 19px; border-radius: 8px; }
+  .t-side-top .iconbtn { background: var(--surface2); width: 36px; height: 36px; border-radius: 11px; color: var(--ink); }
+  .t-vault { margin-top: 26px; padding: 0 6px; }
+  .t-vname { font-size: 30px; line-height: 1; letter-spacing: -0.018em; }
+  .t-vpath { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .tree { margin-top: 22px; display: flex; flex-direction: column; gap: 2px; }
+  .trow { display: flex; align-items: center; gap: 9px; height: 37px; padding: 0 10px; border-radius: 10px; font-size: 13.5px; font-weight: 500; color: var(--ink); }
+  .trow svg.ic { width: 18px; height: 18px; color: var(--muted); }
+  .trow .chev { width: 13px; height: 13px; color: var(--faint); margin-right: -3px; }
+  .trow.ind1 { padding-left: 24px; }
+  .trow.ind2 { padding-left: 46px; }
+  .trow.sel { background: #e4ede7; color: var(--pine-deep); font-weight: 600; }
+  .trow.sel svg.ic { color: var(--pine); }
+  .t-side .btn.ghost { margin-top: auto; }
+  .t-main { flex: 1; min-width: 0; padding: 20px 34px 0; }
+  .t-top { display: flex; justify-content: space-between; align-items: center; height: 36px; }
+  .t-top .crumb { font-size: 12.5px; }
+  .t-title { font-size: 44px; line-height: 1; letter-spacing: -0.02em; margin-top: 16px; }
+  .t-sub { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .t-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 22px; }
+  .t-grid .tile { border-radius: 16px; }
+  .t-grid .tile.folder { padding: 14px; }
+  .t-grid .tile.folder .fname { font-size: 14px; }
+  .t-grid .tile.folder svg { width: 26px; height: 26px; }
+  .t-grid .tile .dur { font-size: 11.5px; padding: 3px 7px; right: 9px; bottom: 9px; border-radius: 8px; }
+  .t-grid .tile .playdot i { width: 36px; height: 36px; }
+  .t-grid .tile .playdot svg { width: 15px; height: 15px; }
+  .t-pad-bottom { height: 40px; }
+
+  /* tablet viewer */
+  .tv .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #070b09; }
+  .tv .v-shade.top { height: 210px; }
+  .tv .v-shade.bot { height: 250px; }
+  .tv .v-top { top: 44px; padding: 4px 26px 0; }
+  .tv .v-name { font-size: 16px; }
+  .tv .v-count { font-size: 12px; }
+  .tv-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; background: rgba(9, 15, 12, .45); border: 1px solid rgba(255, 255, 255, .16); color: #fff; display: grid; place-items: center; z-index: 6; backdrop-filter: blur(8px); }
+  .tv-arrow.left { left: 26px; }
+  .tv-arrow.right { right: 26px; }
+  .film { position: absolute; left: 0; right: 0; bottom: 34px; z-index: 6; display: flex; justify-content: center; gap: 9px; }
+  .film img { width: 58px; height: 58px; border-radius: 11px; object-fit: cover; opacity: .55; display: block; }
+  .film img.on { opacity: 1; outline: 2px solid var(--mint); outline-offset: 2px; }
+
+  /* ---------- aside panels ---------- */
+  .asides { display: flex; gap: 40px; align-items: flex-start; }
+  .aside { width: 406px; flex: none; padding-top: 12px; }
+  .aside h3 { font-family: 'Instrument Serif', serif; font-weight: 400; font-size: 27px; letter-spacing: -0.01em; margin-bottom: 10px; }
+  .aside p { font-size: 13.5px; line-height: 1.55; color: var(--muted); margin-bottom: 12px; }
+  .aside p b { color: var(--ink); font-weight: 600; }
+  .aside .rule { height: 1px; background: #c3cdc2; margin: 20px 0; }
+  .note-list { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+  .note-list div { display: flex; gap: 11px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .note-list b { color: var(--ink); font-weight: 600; }
+  .num { font-family: 'Instrument Serif', serif; font-style: italic; color: var(--pine); font-size: 18px; width: 18px; flex: none; line-height: 1.25; }
+  .swatches { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .sw { width: 58px; }
+  .sw i { display: block; height: 44px; border-radius: 10px; border: 1px solid rgba(19, 32, 26, .08); }
+  .sw span { display: block; font-size: 10.5px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+  .sw span b { display: block; color: var(--ink); font-weight: 600; font-size: 11.5px; }
+  .type-row { display: flex; align-items: baseline; gap: 16px; margin-top: 10px; }
+  .type-row .aa { font-family: 'Instrument Serif', serif; font-size: 58px; line-height: 1; }
+  .type-row .aaa { font-size: 15px; font-weight: 600; }
+  .type-row p { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.4; }
+  .callout { background: var(--paper); border: 1px solid #cdd6cd; border-radius: 16px; padding: 16px 18px; margin-top: 18px; }
+  .callout b { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 4px; }
+  .callout p { margin: 0; font-size: 12.5px; line-height: 1.5; }
+  .tablet-block { display: flex; gap: 40px; align-items: flex-start; margin-top: 8px; }
+  .tablet-block + .tablet-block { margin-top: 44px; }
+  .tablet-block .aside { padding-top: 6px; }
+
+  /* second board intro */
+  .board-intro { font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 760px; padding-bottom: 6px; }
+  .board-intro b { color: var(--ink); font-weight: 600; }
+
+  /* review footer */
+  .review { margin-top: 46px; background: #d4ddd3; border: 1px solid #c2cdc1; border-radius: 22px; padding: 26px 30px; display: grid; grid-template-columns: 260px 1fr; gap: 36px; }
+  .review h3 { font-family: 'Instrument Serif', serif; font-weight: 400; font-size: 30px; letter-spacing: -0.01em; line-height: 1.05; }
+  .review h3 span { display: block; font-family: 'Familjen Grotesk', sans-serif; font-size: 12px; color: var(--muted); letter-spacing: 0; margin-bottom: 8px; font-weight: 500; }
+  .rev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 28px; }
+  .rev-grid div { font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .rev-grid b { display: block; font-size: 13px; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+
+<!-- icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.4 7.2c0-1.1.9-2 2-2h3.7c.5 0 1 .2 1.4.6l1.5 1.5h6.6c1.1 0 2 .9 2 2v8.5c0 1.1-.9 2-2 2h-13.2c-1.1 0-2-.9-2-2V7.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3.6 8.1V7c0-1 .8-1.8 1.8-1.8h3.7c.5 0 .9.2 1.3.5l1.5 1.5h5.8c1 0 1.8.8 1.8 1.8v1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4.2 19.4 6 10.8c.1-.7.8-1.2 1.5-1.2h12.2c.9 0 1.5.8 1.3 1.6l-1.6 7.4c-.1.6-.7 1-1.3 1H5.2c-.7 0-1.2-.6-1-.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.4" width="14" height="10.1" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.2 10.4V8a3.8 3.8 0 0 1 7.6 0v2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15.4" r="1.25" fill="currentColor"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4.7" cy="6.5" r="1.15" fill="currentColor"/><circle cx="4.7" cy="12" r="1.15" fill="currentColor"/><circle cx="4.7" cy="17.5" r="1.15" fill="currentColor"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.4 5.5v13c0 .8.9 1.3 1.6.9l10.2-6.5c.6-.4.6-1.3 0-1.7L10 4.7c-.7-.5-1.6 0-1.6.8Z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.8v4.4h3.3l4.3 3.5V6.3L7.3 9.8H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.3 9.2a4.2 4.2 0 0 1 0 5.6M17.9 6.7a7.8 7.8 0 0 1 0 10.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.6 4.4 4.4L19 6.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6.5-6.5L5 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3.6h6.8l4.4 4.4v12.4H6.5V3.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13.2 3.6V8.1h4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 16 12"><rect x="0.5" y="8" width="2.4" height="3.6" rx=".7" fill="currentColor"/><rect x="4.3" y="6" width="2.4" height="5.6" rx=".7" fill="currentColor"/><rect x="8.1" y="3.6" width="2.4" height="8" rx=".7" fill="currentColor"/><rect x="11.9" y="1.2" width="2.4" height="10.4" rx=".7" fill="currentColor"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 16 12"><path d="M1.3 4.4C3 2.9 5.4 2 8 2s5 .9 6.7 2.4M3.4 6.8C4.6 5.7 6.2 5 8 5s3.4.7 4.6 1.8M5.6 9.1C6.3 8.5 7.1 8.2 8 8.2s1.7.3 2.4.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="10.9" r="1.15" fill="currentColor"/></symbol>
+  <symbol id="i-batt" viewBox="0 0 26 12"><rect x=".8" y="1.2" width="21" height="9.6" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/><rect x="2.6" y="3" width="15.5" height="6" rx="1.3" fill="currentColor"/><path d="M23.2 4.2v3.6c1-.3 1.6-.9 1.6-1.8s-.6-1.5-1.6-1.8Z" fill="currentColor" opacity=".55"/></symbol>
+</svg>
+
+<!-- ============================================================ -->
+<!-- BOARD 01 · ADD & UNLOCK -->
+<!-- ============================================================ -->
+<section class="board" id="board-1">
+  <div class="masthead">
+    <div>
+      <div class="kicker">Mockups v0.1 · for approval</div>
+      <h1 class="serif">Gocryptor</h1>
+      <p class="tagline">A quiet vault for encrypted folders. One job done carefully: open a gocryptfs folder on your device and look inside — nothing else.</p>
+    </div>
+    <div class="meta">
+      <div><span>Platform</span>Android · Flutter</div>
+      <div><span>Screens</span>Phone 390 × 844 · Tablet 1180 × 820</div>
+      <div><span>Direction</span>Mineral paper, pine green, ink</div>
+      <div><span>Type</span>Instrument Serif · Familjen Grotesk</div>
+    </div>
+  </div>
+
+  <div class="sec-head">
+    <div class="sec-num serif">01</div>
+    <h2 class="serif">Add a folder, unlock it</h2>
+    <div class="sec-rule"></div>
+    <div class="sec-note">System folder picker → validate gocryptfs.conf → confirm → enter password</div>
+  </div>
+
+  <div class="asides">
+    <div class="row">
+
+      <!-- A1 · Vaults -->
+      <div class="phone">
+        <div class="bezel"><div class="screen">
+          <div class="sb"><span>9:41</span><span class="sb-icons">
+            <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+            <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+            <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+          </span></div>
+          <div class="home-top">
+            <div class="brand"><span class="mark">G</span><span class="brandname">Gocryptor</span></div>
+          </div>
+          <div class="home-body">
+            <h1 class="serif display">Vaults</h1>
+            <p class="lede">3 encrypted folders on this device</p>
+            <div class="vault-list">
+              <div class="vault-row">
+                <div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div>
+                <div class="vault-txt"><div class="vault-name">Field Notes</div><div class="vault-path">Documents / Field Notes</div></div>
+                <svg class="ic chev"><use href="#i-chev-r"/></svg>
+              </div>
+              <div class="vault-row">
+                <div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div>
+                <div class="vault-txt"><div class="vault-name">Studio Archive</div><div class="vault-path">Pictures / Studio Archive</div></div>
+                <svg class="ic chev"><use href="#i-chev-r"/></svg>
+              </div>
+              <div class="vault-row">
+                <div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div>
+                <div class="vault-txt"><div class="vault-name">Trip 2024</div><div class="vault-path">SD card / Trip 2024</div></div>
+                <svg class="ic chev"><use href="#i-chev-r"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="home-bottom">
+            <button class="btn primary"><svg class="ic sm"><use href="#i-plus"/></svg>Add folder</button>
+          </div>
+          <div class="gesture"></div>
+        </div></div>
+        <div class="cap"><span class="cap-k">A1</span><div><b>Vaults</b><p>Added folders stay on the device. Tap one to unlock; “Add folder” opens the system folder picker.</p></div></div>
+      </div>
+
+      <!-- A2 · Add folder sheet -->
+      <div class="phone">
+        <div class="bezel"><div class="screen">
+          <div class="underlay" aria-hidden="true">
+            <div class="sb"><span>9:41</span><span class="sb-icons">
+              <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+              <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+              <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+            </span></div>
+            <div class="home-top"><div class="brand"><span class="mark">G</span><span class="brandname">Gocryptor</span></div></div>
+            <div class="home-body">
+              <h1 class="serif display">Vaults</h1>
+              <p class="lede">3 encrypted folders on this device</p>
+              <div class="vault-list">
+                <div class="vault-row"><div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div><div class="vault-txt"><div class="vault-name">Field Notes</div><div class="vault-path">Documents / Field Notes</div></div></div>
+                <div class="vault-row"><div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div><div class="vault-txt"><div class="vault-name">Studio Archive</div><div class="vault-path">Pictures / Studio Archive</div></div></div>
+                <div class="vault-row"><div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div><div class="vault-txt"><div class="vault-name">Trip 2024</div><div class="vault-path">SD card / Trip 2024</div></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div class="sheet">
+            <div class="handle"></div>
+            <div class="serif display">Add this vault?</div>
+            <p class="sheet-sub">Selected folder</p>
+            <div class="obj-row">
+              <div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div>
+              <div class="vault-txt">
+                <div class="vault-name">Field Notes</div>
+                <div class="obj-path">/storage/emulated/0/Documents/Field Notes</div>
+              </div>
+            </div>
+            <div class="found"><span class="tick"><svg><use href="#i-check"/></svg></span>gocryptfs.conf found</div>
+            <div class="sheet-actions">
+              <button class="btn primary">Add vault</button>
+              <button class="sheet-cancel">Cancel</button>
+            </div>
+            <div class="gesture"></div>
+          </div>
+        </div></div>
+        <div class="cap"><span class="cap-k">A2</span><div><b>Confirm the folder</b><p>After the OS picker, the app checks for gocryptfs.conf. A plain folder gets a clear “no vault here” message instead.</p></div></div>
+      </div>
+
+      <!-- A3 · Unlock sheet -->
+      <div class="phone">
+        <div class="bezel"><div class="screen">
+          <div class="underlay" aria-hidden="true">
+            <div class="sb"><span>9:41</span><span class="sb-icons">
+              <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+              <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+              <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+            </span></div>
+            <div class="home-top"><div class="brand"><span class="mark">G</span><span class="brandname">Gocryptor</span></div></div>
+            <div class="home-body">
+              <h1 class="serif display">Vaults</h1>
+              <p class="lede">3 encrypted folders on this device</p>
+              <div class="vault-list">
+                <div class="vault-row"><div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div><div class="vault-txt"><div class="vault-name">Field Notes</div><div class="vault-path">Documents / Field Notes</div></div></div>
+                <div class="vault-row"><div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div><div class="vault-txt"><div class="vault-name">Studio Archive</div><div class="vault-path">Pictures / Studio Archive</div></div></div>
+                <div class="vault-row"><div class="vault-ico"><svg class="ic lg"><use href="#i-folder"/></svg></div><div class="vault-txt"><div class="vault-name">Trip 2024</div><div class="vault-path">SD card / Trip 2024</div></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div class="sheet">
+            <div class="handle"></div>
+            <div class="serif display">Field Notes</div>
+            <p class="sheet-sub">Documents / Field Notes</p>
+            <div class="field-label">Password</div>
+            <div class="field">
+              <div class="dots">••••••••••••</div>
+              <button class="iconbtn eye" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button>
+            </div>
+            <div class="unlock-actions">
+              <button class="btn primary">Unlock</button>
+            </div>
+            <div class="sheet-hint"><svg class="ic xs"><use href="#i-lock"/></svg>Checked on this device · nothing is uploaded</div>
+            <div class="gesture"></div>
+          </div>
+        </div></div>
+        <div class="cap"><span class="cap-k">A3</span><div><b>Unlock</b><p>Password is checked against gocryptfs.conf off the UI thread. Wrong password → inline error under the field; keys never leave memory.</p></div></div>
+      </div>
+
+    </div>
+
+    <aside class="aside">
+      <h3>Design direction</h3>
+      <p><b>Quiet archive.</b> A security tool that feels calm rather than paranoid: mineral paper surfaces, hairline rules, deep pine for action, and large serif titles paired with a compact grotesk for everything functional.</p>
+      <p>The folder names and photo grid are the content. No card clutter, no gradients, no decoration that isn’t telling you something.</p>
+
+      <div class="rule"></div>
+      <h3 style="font-size:22px">Palette</h3>
+      <div class="swatches">
+        <div class="sw"><i style="background:#f4f6f2"></i><span><b>Paper</b>#F4F6F2</span></div>
+        <div class="sw"><i style="background:#13201a"></i><span><b>Ink</b>#13201A</span></div>
+        <div class="sw"><i style="background:#1e6b4e"></i><span><b>Pine</b>#1E6B4E</span></div>
+        <div class="sw"><i style="background:#e5ede6"></i><span><b>Tile</b>#E5EDE6</span></div>
+        <div class="sw"><i style="background:#0a0f0c"></i><span><b>Night</b>#0A0F0C</span></div>
+        <div class="sw"><i style="background:#86d4ae"></i><span><b>Mint</b>#86D4AE</span></div>
+      </div>
+
+      <div class="rule"></div>
+      <h3 style="font-size:22px">Type</h3>
+      <div class="type-row">
+        <span class="aa">Aa</span>
+        <div><div class="aaa">Instrument Serif</div><p>Titles, vault names, viewer labels</p></div>
+        <div style="margin-left:8px"><div class="aaa" style="font-family:'Familjen Grotesk'">Aa</div><p>Familjen Grotesk — UI, lists, metadata</p></div>
+      </div>
+
+      <div class="rule"></div>
+      <div class="note-list">
+        <div><span class="num">1</span><span><b>Adding.</b> The picker is the system folder picker. The app only stores the folder path and a display name — never a password.</span></div>
+        <div><span class="num">2</span><span><b>Unlocking.</b> scrypt can take a moment; the sheet shows a progress state and stays open on failure with the reason inline.</span></div>
+        <div><span class="num">3</span><span><b>Dark theme.</b> The same tokens invert for viewers and the system dark theme (shown in section 02).</span></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="review">
+    <h3><span>What I need from you</span>Approve, or tell me what to change.</h3>
+    <div class="rev-grid">
+      <div><b>Visual direction</b>Serif + pine “quiet archive” look. Too quiet? Want a dark-first identity instead?</div>
+      <div><b>Add-folder scope</b>v1 adds existing gocryptfs folders (read-only browsing). Create-new-vault is not in these screens.</div>
+      <div><b>Locking</b>Leaving the app locks instantly, closes viewers, wipes keys and clears decrypted caches.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- BOARD 02 · BROWSE & VIEW (PHONE) -->
+<!-- ============================================================ -->
+<section class="board" id="board-2">
+  <div class="sec-head" style="padding-top:0">
+    <div class="sec-num serif">02</div>
+    <h2 class="serif">Browse, look, play</h2>
+    <div class="sec-rule"></div>
+    <div class="sec-note">Folders, images and videos in one grid or list. Viewers stay inside the app, always full-screen dark.</div>
+  </div>
+
+  <div class="row">
+
+    <!-- B1 · Grid -->
+    <div class="phone">
+      <div class="bezel"><div class="screen">
+        <div class="sb"><span>9:41</span><span class="sb-icons">
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+          <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+        </span></div>
+        <div class="b-top">
+          <button class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="crumb"><span>Field Notes</span><svg class="ic xs"><use href="#i-chev-r"/></svg><b>Dolomites 2025</b></div>
+          <button class="iconbtn"><svg class="ic"><use href="#i-lock"/></svg></button>
+        </div>
+        <div class="b-head">
+          <h1 class="serif b-title">Dolomites 2025</h1>
+          <div class="b-tools">
+            <span class="count">12 items</span>
+            <div class="seg"><span class="seg-on"><svg><use href="#i-grid"/></svg></span><span><svg><use href="#i-list"/></svg></span></div>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="tile folder"><svg class="ic"><use href="#i-folder"/></svg><span class="fname">Passo Giau</span></div>
+          <div class="tile folder"><svg class="ic"><use href="#i-folder"/></svg><span class="fname">Route notes</span></div>
+          <div class="tile folder"><svg class="ic"><use href="#i-folder"/></svg><span class="fname">Scans</span></div>
+          <div class="tile"><img src="assets/photos/t1.jpg" alt=""></div>
+          <div class="tile"><img src="assets/photos/t2.jpg" alt=""></div>
+          <div class="tile"><img src="assets/photos/t3.jpg" alt=""></div>
+          <div class="tile"><img src="assets/photos/t4.jpg" alt=""></div>
+          <div class="tile"><img src="assets/photos/t5.jpg" alt=""></div>
+          <div class="tile"><img src="assets/photos/video.jpg" alt=""><span class="playdot"><i><svg><use href="#i-play"/></svg></i></span><span class="dur">0:42</span></div>
+          <div class="tile"><img src="assets/photos/t6.jpg" alt=""></div>
+          <div class="tile"><img src="assets/photos/t7.jpg" alt=""></div>
+          <div class="tile"><img src="assets/photos/t8.jpg" alt=""></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div>
+      <div class="cap"><span class="cap-k">B1</span><div><b>Grid mode</b><p>Folders first, then a contact sheet of images and videos. Video tiles carry a play mark and duration. Lock button top-right.</p></div></div>
+    </div>
+
+    <!-- B2 · List -->
+    <div class="phone">
+      <div class="bezel"><div class="screen">
+        <div class="sb"><span>9:41</span><span class="sb-icons">
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+          <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+        </span></div>
+        <div class="b-top">
+          <button class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="crumb"><span>Field Notes</span><svg class="ic xs"><use href="#i-chev-r"/></svg><b>Dolomites 2025</b></div>
+          <button class="iconbtn"><svg class="ic"><use href="#i-lock"/></svg></button>
+        </div>
+        <div class="b-head">
+          <h1 class="serif b-title">Dolomites 2025</h1>
+          <div class="b-tools">
+            <span class="count">12 items</span>
+            <div class="seg"><span><svg><use href="#i-grid"/></svg></span><span class="seg-on"><svg><use href="#i-list"/></svg></span></div>
+          </div>
+        </div>
+        <div class="rows">
+          <div class="row-item"><div class="rtile"><svg class="ic"><use href="#i-folder"/></svg></div><div class="rtxt"><div class="rname">Passo Giau</div><div class="rmeta">Folder · 14 items</div></div><svg class="ic chev"><use href="#i-chev-r"/></svg></div>
+          <div class="row-item"><div class="rtile"><svg class="ic"><use href="#i-folder"/></svg></div><div class="rtxt"><div class="rname">Route notes</div><div class="rmeta">Folder · 9 items</div></div><svg class="ic chev"><use href="#i-chev-r"/></svg></div>
+          <div class="row-item"><div class="rtile"><svg class="ic"><use href="#i-folder"/></svg></div><div class="rtxt"><div class="rname">Scans</div><div class="rmeta">Folder · 5 items</div></div><svg class="ic chev"><use href="#i-chev-r"/></svg></div>
+          <div class="row-item"><img class="rthumb" src="assets/photos/viewer.jpg" alt=""><div class="rtxt"><div class="rname">DSCF4408.jpg</div><div class="rmeta">12 Aug 2025 · 4.2 MB</div></div></div>
+          <div class="row-item"><img class="rthumb" src="assets/photos/video.jpg" alt=""><div class="rtxt"><div class="rname">DSCF4420.mp4</div><div class="rmeta">12 Aug 2025 · 0:42 · 18.6 MB</div></div></div>
+          <div class="row-item"><img class="rthumb" src="assets/photos/t1.jpg" alt=""><div class="rtxt"><div class="rname">DSCF4412.jpg</div><div class="rmeta">12 Aug 2025 · 3.1 MB</div></div></div>
+          <div class="row-item"><div class="rtile plain"><svg class="ic"><use href="#i-file"/></svg></div><div class="rtxt"><div class="rname">trail-map.pdf</div><div class="rmeta">12 Aug 2025 · 840 KB · Not previewable</div></div></div>
+          <div class="row-item"><img class="rthumb" src="assets/photos/t6.jpg" alt=""><div class="rtxt"><div class="rname">DSCF4431.jpg</div><div class="rmeta">11 Aug 2025 · 2.8 MB</div></div></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div>
+      <div class="cap"><span class="cap-k">B2</span><div><b>List mode</b><p>Same items with names, dates and sizes. Unsupported file types are listed honestly as “Not previewable” instead of hidden or opened externally.</p></div></div>
+    </div>
+
+    <!-- B3 · Image viewer -->
+    <div class="phone">
+      <div class="bezel"><div class="screen dark viewer">
+        <img class="photo" src="assets/photos/viewer.jpg" alt="">
+        <div class="v-shade top"></div>
+        <div class="sb"><span>9:41</span><span class="sb-icons">
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+          <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+        </span></div>
+        <div class="v-top">
+          <button class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="v-title"><div class="v-name">DSCF4408.jpg</div><div class="v-count">3 of 9</div></div>
+          <div class="sp"></div>
+        </div>
+        <div class="gesture"></div>
+      </div></div>
+      <div class="cap"><span class="cap-k">B3</span><div><b>Image viewer</b><p>Opens in place from the grid or list. Swipe between images, pinch or double-tap to zoom, tap to hide the top bar. Decoded in memory only.</p></div></div>
+    </div>
+
+    <!-- B4 · Video player -->
+    <div class="phone">
+      <div class="bezel"><div class="screen dark">
+        <div class="sb"><span>9:41</span><span class="sb-icons">
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+          <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+        </span></div>
+        <div class="v-shade top"></div>
+        <div class="v-top">
+          <button class="iconbtn"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="v-title"><div class="v-name">DSCF4420.mp4</div><div class="v-count">Dolomites 2025</div></div>
+          <div class="sp"></div>
+        </div>
+        <div class="vid-stage">
+          <img src="assets/photos/video.jpg" alt="">
+          <div class="bigplay"><svg><use href="#i-play"/></svg></div>
+        </div>
+        <div class="v-shade bot"></div>
+        <div class="v-meta"><span>H.264 · 1080p</span><span>18.6 MB</span></div>
+        <div class="v-controls">
+          <div class="bar"><i></i><b></b></div>
+          <div class="v-ctl-row">
+            <svg><use href="#i-play"/></svg>
+            <span class="time">0:12 / 0:42</span>
+            <span class="sp"></span>
+            <svg><use href="#i-volume"/></svg>
+            <svg><use href="#i-full"/></svg>
+          </div>
+        </div>
+        <div class="gesture"></div>
+      </div></div>
+      <div class="cap"><span class="cap-k">B4</span><div><b>Video player</b><p>Streams decrypted bytes straight into the player — seekable, no plaintext temp file, no external app. Controls fade on tap.</p></div></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- BOARD 03 · TABLET -->
+<!-- ============================================================ -->
+<section class="board" id="board-3">
+  <div class="sec-head" style="padding-top:0">
+    <div class="sec-num serif">03</div>
+    <h2 class="serif">Tablet, properly</h2>
+    <div class="sec-rule"></div>
+    <div class="sec-note">Two-pane browser at ≥ 840 dp; the same vault and state, laid out for landscape.</div>
+  </div>
+
+  <div class="tablet-block">
+    <div class="tablet">
+      <div class="bezel"><div class="screen">
+        <div class="sb"><span>9:41</span><span class="sb-icons">
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+          <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+        </span></div>
+        <div class="t-layout">
+          <aside class="t-side">
+            <div class="t-side-top">
+              <div class="brand"><span class="mark">G</span><span class="brandname">Gocryptor</span></div>
+              <button class="iconbtn"><svg class="ic sm"><use href="#i-lock"/></svg></button>
+            </div>
+            <div class="t-vault">
+              <div class="t-vname serif">Field Notes</div>
+              <div class="t-vpath">Documents / Field Notes</div>
+            </div>
+            <div class="tree">
+              <div class="trow"><svg class="ic chev"><use href="#i-chev-d"/></svg><svg class="ic"><use href="#i-folder-open"/></svg>Field Notes</div>
+              <div class="trow ind1 sel"><svg class="ic chev"><use href="#i-chev-d"/></svg><svg class="ic"><use href="#i-folder"/></svg>Dolomites 2025</div>
+              <div class="trow ind2"><svg class="ic"><use href="#i-folder"/></svg>Passo Giau</div>
+              <div class="trow ind2"><svg class="ic"><use href="#i-folder"/></svg>Route notes</div>
+              <div class="trow ind1"><svg class="ic"><use href="#i-folder"/></svg>Scans</div>
+              <div class="trow ind1"><svg class="ic"><use href="#i-folder"/></svg>Receipts</div>
+              <div class="trow ind1"><svg class="ic"><use href="#i-folder"/></svg>Recipes</div>
+            </div>
+            <button class="btn ghost"><svg class="ic sm"><use href="#i-lock"/></svg>Lock vault</button>
+          </aside>
+          <main class="t-main">
+            <div class="t-top">
+              <div class="crumb"><span>Field Notes</span><svg class="ic xs"><use href="#i-chev-r"/></svg><b>Dolomites 2025</b></div>
+              <div class="seg"><span class="seg-on"><svg><use href="#i-grid"/></svg></span><span><svg><use href="#i-list"/></svg></span></div>
+            </div>
+            <h1 class="serif t-title">Dolomites 2025</h1>
+            <div class="t-sub">12 items</div>
+            <div class="t-grid">
+              <div class="tile folder"><svg class="ic"><use href="#i-folder"/></svg><span class="fname">Passo Giau</span></div>
+              <div class="tile folder"><svg class="ic"><use href="#i-folder"/></svg><span class="fname">Route notes</span></div>
+              <div class="tile folder"><svg class="ic"><use href="#i-folder"/></svg><span class="fname">Scans</span></div>
+              <div class="tile"><img src="assets/photos/t1.jpg" alt=""></div>
+              <div class="tile"><img src="assets/photos/t4.jpg" alt=""></div>
+              <div class="tile"><img src="assets/photos/t2.jpg" alt=""></div>
+              <div class="tile"><img src="assets/photos/t3.jpg" alt=""></div>
+              <div class="tile"><img src="assets/photos/video.jpg" alt=""><span class="playdot"><i><svg><use href="#i-play"/></svg></i></span><span class="dur">0:42</span></div>
+              <div class="tile"><img src="assets/photos/t5.jpg" alt=""></div>
+              <div class="tile"><img src="assets/photos/t6.jpg" alt=""></div>
+              <div class="tile"><img src="assets/photos/t7.jpg" alt=""></div>
+              <div class="tile"><img src="assets/photos/t8.jpg" alt=""></div>
+            </div>
+            <div class="t-pad-bottom"></div>
+          </main>
+        </div>
+        <div class="gesture"></div>
+      </div></div>
+    </div>
+
+    <aside class="aside">
+      <h3>Two-pane browser</h3>
+      <p><b>Folder tree stays put on the left</b>; the current folder’s contact sheet fills the right. Tapping a directory in either pane moves the other. Locking is always one tap away at the bottom of the sidebar (and in the top bar).</p>
+      <div class="rule"></div>
+      <div class="note-list">
+        <div><span class="num">1</span><span><b>Breakpoints.</b> &lt; 600 dp: single pane with bottom sheets. 600–839 dp: single pane, wider grid (4–5 columns). ≥ 840 dp: two-pane browser; folders open on the right, unlock + add are centered dialogs instead of sheets.</span></div>
+        <div><span class="num">2</span><span><b>List / grid state</b> is per vault and remembered across folders and launches. The tree shows only folders — media lives in the grid.</span></div>
+        <div><span class="num">3</span><span><b>Same components.</b> Tiles, rows, segmented control and typography are identical on phone and tablet; only the arrangement changes.</span></div>
+      </div>
+      <div class="callout">
+        <b>Lock on focus loss</b>
+        <p>When the app is backgrounded, the screen turns off, or the task switcher opens: the vault closes, viewer routes pop, image/thumbnail memory caches clear, and the next foreground shows the locked vault list. FLAG_SECURE hides the app in recents.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="tablet-block">
+    <div class="tablet">
+      <div class="bezel"><div class="screen dark tv">
+        <img class="photo" src="assets/photos/viewer-wide.jpg" alt="">
+        <div class="v-shade top"></div>
+        <div class="v-shade bot"></div>
+        <div class="sb"><span>9:41</span><span class="sb-icons">
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-signal"/></svg>
+          <svg viewBox="0 0 16 12" width="15" height="11"><use href="#i-wifi"/></svg>
+          <svg viewBox="0 0 26 12" width="25" height="11"><use href="#i-batt"/></svg>
+        </span></div>
+        <div class="v-top">
+          <button class="iconbtn" style="color:#e9efea"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="v-title"><div class="v-name">DSCF4408.jpg</div><div class="v-count">3 of 9 · Dolomites 2025</div></div>
+          <div class="sp"></div>
+        </div>
+        <button class="tv-arrow left"><svg class="ic sm"><use href="#i-chev-l"/></svg></button>
+        <button class="tv-arrow right"><svg class="ic sm"><use href="#i-chev-r"/></svg></button>
+        <div class="film">
+          <img src="assets/photos/t1.jpg" alt=""><img src="assets/photos/t2.jpg" alt=""><img class="on" src="assets/photos/viewer-wide.jpg" alt=""><img src="assets/photos/t4.jpg" alt=""><img src="assets/photos/t5.jpg" alt=""><img src="assets/photos/t6.jpg" alt=""><img src="assets/photos/t7.jpg" alt="">
+        </div>
+        <div class="gesture"></div>
+      </div></div>
+    </div>
+
+    <aside class="aside">
+      <h3>Tablet image viewer</h3>
+      <p><b>More room, more context.</b> The photo fills the sheet; a filmstrip appears at the bottom for jumping between images, with previous/next chevrons at the edges. On phones the same viewer uses swipe paging instead.</p>
+      <div class="rule"></div>
+      <div class="note-list">
+        <div><span class="num">1</span><span><b>Video on tablet</b> uses the same full-bleed player with controls anchored to the bottom edge; orientation changes keep the playback position.</span></div>
+        <div><span class="num">2</span><span><b>Memory.</b> Only the current image and nearby thumbnails are decoded; the viewer clears on exit and on lock.</span></div>
+      </div>
+      <div class="rule"></div>
+      <h3 style="font-size:22px">Also in the build</h3>
+      <div class="note-list">
+        <div><span class="num">·</span><span>Empty states for no vaults / empty folder</span></div>
+        <div><span class="num">·</span><span>Wrong password, missing permission, corrupt vault</span></div>
+        <div><span class="num">·</span><span>Loading skeletons for slow scrypt &amp; decryption</span></div>
+        <div><span class="num">·</span><span>Manual lock + system back handling</span></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+</body>
+</html>
