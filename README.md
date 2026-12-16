@@ -69,7 +69,7 @@ flutter test
 
 # 3. Sideload build
 flutter build apk --release
-# -> build/app/outputs/flutter-apk/app-release.apk
+# -> build/app/outputs/flutter-apk/app-release.apk (copy to gocryptor-<version>.apk for GitHub release assets)
 ```
 
 Release notes:
