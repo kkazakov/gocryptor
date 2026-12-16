@@ -73,7 +73,11 @@ flutter build apk --release
 ```
 
 Release notes:
-- The `release` build type currently signs with the debug keystore (see `android/app/build.gradle.kts`) so local sideload builds work. Configure a real signing key before publishing updates (Android requires the same key for upgrades).
+- Release APKs are signed with the **Gocryptor release keystore**, kept outside the repository (see `AGENTS.md` → Release signing):
+  - Keystore: `~/.android/keystores/gocryptor-release.p12` (alias `gocryptor`).
+  - Credentials: untracked `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`); backup copy in `~/.android/keystores/gocryptor-release.properties`.
+  - `android/app/build.gradle.kts` loads `key.properties`; release tasks fail when it is missing (debug builds are unaffected). Never commit keystores or `key.properties` (`*.jks`, `*.keystore`, `*.p12`, `/android/key.properties` are gitignored).
+  - Keep a secure backup of both files: Android requires the same signing key for all future updates. Builds made before the release-key switch (0.1.0–0.4.0 debug-signed) need a one-time uninstall before installing a release-key build.
 - The release APK requests `MANAGE_EXTERNAL_STORAGE` (raw-path access to vault folders, same model as DroidFS), `READ_EXTERNAL_STORAGE` (maxSdk 32), `WAKE_LOCK` (video playback) and `INTERNET` (only for the optional GitHub release check; disabled in Settings = no requests). No `ACCESS_NETWORK_STATE`.
 - `--dart-define=GOCRYPTOR_ALLOW_SCREENSHOTS=true` disables `FLAG_SECURE` for screenshot builds only. Never ship that flag.
 
