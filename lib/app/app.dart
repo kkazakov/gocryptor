@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/crypto/session_controller.dart';
 import '../core/storage/providers.dart';
 import '../features/browser/browser_screen.dart';
+import '../features/browser/device_folder_picker_screen.dart';
 import '../features/browser/device_media_picker_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/vaults/home_screen.dart';
@@ -41,6 +42,7 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
         if (loc.endsWith('/image') && extra is! ImageViewerArgs) return '/';
         if (loc.endsWith('/video') && extra is! VideoViewerArgs) return '/';
         if (loc.endsWith('/import') && extra is! MediaImportArgs) return '/';
+        if (loc.endsWith('/device-folders') && extra is! DeviceFolderPickerArgs) return '/';
         return null;
       },
       routes: [
@@ -61,6 +63,10 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
         GoRoute(
           path: '/vault/:vaultId/import',
           builder: (context, state) => DeviceMediaPickerScreen(args: state.extra as MediaImportArgs),
+        ),
+        GoRoute(
+          path: '/vault/:vaultId/device-folders',
+          builder: (context, state) => DeviceFolderPickerScreen(args: state.extra as DeviceFolderPickerArgs),
         ),
       ],
     );

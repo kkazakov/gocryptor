@@ -80,6 +80,14 @@ typedef _TwoPathC = Int32 Function(
 typedef _TwoPathD = int Function(
     int sid, Pointer<Utf8> a, Pointer<Utf8> b, Pointer<Uint8> err, int errLen);
 
+typedef _ExportC = Int32 Function(
+    Int32 sid, Pointer<Utf8> vaultPath, Pointer<Utf8> destDir, Int32 move, Pointer<Uint8> err, Int32 errLen);
+typedef _ExportD = int Function(
+    int sid, Pointer<Utf8> vaultPath, Pointer<Utf8> destDir, int move, Pointer<Uint8> err, int errLen);
+
+typedef _UnlinkC = Int32 Function(Int32 sid, Pointer<Utf8> path, Pointer<Uint8> err, Int32 errLen);
+typedef _UnlinkD = int Function(int sid, Pointer<Utf8> path, Pointer<Uint8> err, int errLen);
+
 const int _errBufLen = 512;
 const int _readChunk = 64 * 1024; // below gocryptfs MAX_KERNEL_WRITE (128 KiB)
 const int _maxPreviewBytes = 512 * 1024 * 1024;
@@ -98,7 +106,10 @@ class NativeCore {
         _createVolume = lib.lookupFunction<_CreateVolumeC, _CreateVolumeD>('gcf_api_create_volume'),
         _mkdir = lib.lookupFunction<_MkdirC, _MkdirD>('gcf_api_mkdir'),
         _copy = lib.lookupFunction<_TwoPathC, _TwoPathD>('gcf_api_copy'),
-        _rename = lib.lookupFunction<_TwoPathC, _TwoPathD>('gcf_api_rename');
+        _rename = lib.lookupFunction<_TwoPathC, _TwoPathD>('gcf_api_rename'),
+        _export = lib.lookupFunction<_ExportC, _ExportD>('gcf_api_export'),
+        _importFolder = lib.lookupFunction<_ExportC, _ExportD>('gcf_api_import_folder'),
+        _unlink = lib.lookupFunction<_UnlinkC, _UnlinkD>('gcf_api_unlink');
 
   static NativeCore? _instance;
 
@@ -137,6 +148,9 @@ class NativeCore {
   final _MkdirD _mkdir;
   final _TwoPathD _copy;
   final _TwoPathD _rename;
+  final _ExportD _export;
+  final _ExportD _importFolder;
+  final _UnlinkD _unlink;
 
   bool checkVault(String vaultPath) {
     final pathPtr = vaultPath.toNativeUtf8();
@@ -332,6 +346,55 @@ class NativeCore {
     }
   }
 
+  void exportEntry(int sessionId, String vaultPath, String destDir, {bool move = false}) {
+    final srcPtr = vaultPath.toNativeUtf8();
+    final dstPtr = destDir.toNativeUtf8();
+    final errPtr = calloc<Uint8>(_errBufLen);
+    try {
+      final rc = _export(sessionId, srcPtr, dstPtr, move ? 1 : 0, errPtr, _errBufLen);
+      if (rc != 0) {
+        final msg = _readErr(errPtr);
+        throw VaultException(msg.isEmpty ? 'Could not export this item.' : msg);
+      }
+    } finally {
+      malloc.free(srcPtr);
+      malloc.free(dstPtr);
+      calloc.free(errPtr);
+    }
+  }
+
+  void importFolder(int sessionId, String srcDir, String vaultDestDir, {bool move = false}) {
+    final srcPtr = srcDir.toNativeUtf8();
+    final dstPtr = vaultDestDir.toNativeUtf8();
+    final errPtr = calloc<Uint8>(_errBufLen);
+    try {
+      final rc = _importFolder(sessionId, srcPtr, dstPtr, move ? 1 : 0, errPtr, _errBufLen);
+      if (rc != 0) {
+        final msg = _readErr(errPtr);
+        throw VaultException(msg.isEmpty ? 'Could not import this folder.' : msg);
+      }
+    } finally {
+      malloc.free(srcPtr);
+      malloc.free(dstPtr);
+      calloc.free(errPtr);
+    }
+  }
+
+  void deleteFile(int sessionId, String vaultPath) {
+    final pathPtr = vaultPath.toNativeUtf8();
+    final errPtr = calloc<Uint8>(_errBufLen);
+    try {
+      final rc = _unlink(sessionId, pathPtr, errPtr, _errBufLen);
+      if (rc != 0) {
+        final msg = _readErr(errPtr);
+        throw VaultException(msg.isEmpty ? 'Could not delete this file.' : msg);
+      }
+    } finally {
+      malloc.free(pathPtr);
+      calloc.free(errPtr);
+    }
+  }
+
   String _readErr(Pointer<Uint8> errPtr) {
     if (errPtr.address == 0 || errPtr[0] == 0) return '';
     return errPtr.cast<Utf8>().toDartString();
@@ -381,4 +444,17 @@ Future<void> copyFileInBackground(int sessionId, String srcPath, String dstPath)
 
 Future<void> moveFileInBackground(int sessionId, String oldPath, String newPath) {
   return Isolate.run(() => NativeCore.instance.rename(sessionId, oldPath, newPath));
+}
+
+
+Future<void> exportEntryInBackground(int sessionId, String vaultPath, String destDir, {bool move = false}) {
+  return Isolate.run(() => NativeCore.instance.exportEntry(sessionId, vaultPath, destDir, move: move));
+}
+
+Future<void> importFolderInBackground(int sessionId, String srcDir, String vaultDestDir, {bool move = false}) {
+  return Isolate.run(() => NativeCore.instance.importFolder(sessionId, srcDir, vaultDestDir, move: move));
+}
+
+Future<void> deleteFileInBackground(int sessionId, String vaultPath) {
+  return Isolate.run(() => NativeCore.instance.deleteFile(sessionId, vaultPath));
 }

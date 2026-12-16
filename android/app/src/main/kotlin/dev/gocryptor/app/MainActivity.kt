@@ -2,8 +2,10 @@ package dev.gocryptor.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.MediaStore
 import android.os.Build
@@ -103,7 +105,20 @@ class MainActivity : FlutterActivity() {
                     val sessionId = call.argument<Number>("sessionId")?.toInt() ?: -1
                     val dirPath = call.argument<String>("dirPath") ?: "/"
                     val paths = call.argument<List<String>>("paths") ?: emptyList()
-                    importMedia(sessionId, dirPath, paths, result)
+                    val uris = call.argument<List<String>>("uris") ?: emptyList()
+                    val move = call.argument<Boolean>("move") ?: false
+                    importMedia(sessionId, dirPath, paths, uris, move, result)
+                }
+                "scanPaths" -> {
+                    val paths = call.argument<List<String>>("paths") ?: emptyList()
+                    try {
+                        if (paths.isNotEmpty()) {
+                            MediaScannerConnection.scanFile(this, paths.toTypedArray(), null, null)
+                        }
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("scan_failed", e.message ?: "Could not refresh media index.", null)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -187,6 +202,7 @@ class MainActivity : FlutterActivity() {
                 )
                 for ((collection, isVideo) in collections) {
                     val projection = arrayOf(
+                        MediaStore.MediaColumns._ID,
                         MediaStore.MediaColumns.DATA,
                         MediaStore.MediaColumns.DISPLAY_NAME,
                         MediaStore.MediaColumns.SIZE,
@@ -200,6 +216,7 @@ class MainActivity : FlutterActivity() {
                             null,
                             "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
                         )?.use { cursor ->
+                            val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
                             val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
                             val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                             val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
@@ -212,9 +229,12 @@ class MainActivity : FlutterActivity() {
                                 val name = (if (nameCol >= 0) cursor.getString(nameCol) else null) ?: file.name
                                 val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else file.length()
                                 val mtimeSec = if (dateCol >= 0) cursor.getLong(dateCol) else file.lastModified() / 1000
+                                val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                                val uriStr = if (rowId >= 0) ContentUris.withAppendedId(collection, rowId).toString() else null
                                 items.add(
                                     mapOf(
                                         "path" to path,
+                                        "uri" to uriStr,
                                         "name" to name,
                                         "size" to size,
                                         "mtime" to mtimeSec * 1000,
@@ -235,7 +255,14 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
-    private fun importMedia(sessionId: Int, dirPath: String, paths: List<String>, result: MethodChannel.Result) {
+    private fun importMedia(
+        sessionId: Int,
+        dirPath: String,
+        paths: List<String>,
+        uris: List<String>,
+        move: Boolean,
+        result: MethodChannel.Result,
+    ) {
         if (sessionId < 0) {
             result.error("import_failed", "The vault is locked.", null)
             return
@@ -243,7 +270,7 @@ class MainActivity : FlutterActivity() {
         Thread {
             val created = ArrayList<String>()
             try {
-                for (raw in paths) {
+                for ((index, raw) in paths.withIndex()) {
                     val src = java.io.File(raw)
                     if (!src.isFile) throw java.io.IOException("A selected file is no longer available.")
                     val cleanName = sanitizeName(src.name)
@@ -269,6 +296,27 @@ class MainActivity : FlutterActivity() {
                     } finally {
                         GocryptfsNative.closeFile(sessionId, handle)
                         if (!ok) GocryptfsNative.unlink(sessionId, target.toByteArray(Charsets.UTF_8))
+                    }
+                    if (move) {
+                        var deleted = false
+                        val uriStr = uris.getOrNull(index)
+                        if (!uriStr.isNullOrEmpty()) {
+                            try {
+                                deleted = contentResolver.delete(Uri.parse(uriStr), null, null) > 0
+                            } catch (_: Exception) {
+                            }
+                        }
+                        if (!deleted) {
+                            deleted = try {
+                                src.delete()
+                            } catch (_: Exception) {
+                                false
+                            }
+                        }
+                        if (!deleted) {
+                            GocryptfsNative.unlink(sessionId, target.toByteArray(Charsets.UTF_8))
+                            throw java.io.IOException("Could not remove the original “${src.name}” from this device.")
+                        }
                     }
                     created.add(name)
                 }

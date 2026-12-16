@@ -13,7 +13,7 @@ Future<String?> showFolderDestinationSheet(
   required String vaultName,
   required String title,
   required String actionLabel,
-  required String disabledPath,
+  required String forbiddenPath,
 }) {
   return showAdaptiveSheet<String>(
     context: context,
@@ -22,7 +22,7 @@ Future<String?> showFolderDestinationSheet(
       vaultName: vaultName,
       title: title,
       actionLabel: actionLabel,
-      disabledPath: disabledPath,
+      forbiddenPath: forbiddenPath,
     ),
   );
 }
@@ -33,14 +33,14 @@ class _FolderDestinationSheet extends StatefulWidget {
     required this.vaultName,
     required this.title,
     required this.actionLabel,
-    required this.disabledPath,
+    required this.forbiddenPath,
   });
 
   final int sessionId;
   final String vaultName;
   final String title;
   final String actionLabel;
-  final String disabledPath;
+  final String forbiddenPath;
 
   @override
   State<_FolderDestinationSheet> createState() => _FolderDestinationSheetState();
@@ -85,6 +85,12 @@ class _FolderDestinationSheetState extends State<_FolderDestinationSheet> {
     }
   }
 
+  bool _isForbidden(String path) {
+    final f = widget.forbiddenPath;
+    if (f == '/' || f.isEmpty) return true;
+    return path == f || path.startsWith('$f/');
+  }
+
   List<Widget> _rowsFor(String dir, int depth) {
     final children = _children[dir];
     if (children == null) return const [];
@@ -97,7 +103,7 @@ class _FolderDestinationSheetState extends State<_FolderDestinationSheet> {
         depth: depth,
         label: folder.name,
         selected: _selected == folder.path,
-        disabled: folder.path == widget.disabledPath,
+        disabled: _isForbidden(folder.path),
         expanded: expanded,
         showChevron: hasChildren,
         onToggle: () {
@@ -121,7 +127,7 @@ class _FolderDestinationSheetState extends State<_FolderDestinationSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final isDialog = useDialogPresentation(context);
-    final rootSelectable = widget.disabledPath != '/';
+    final rootSelectable = !_isForbidden('/');
     return SheetSurface(
       isDialog: isDialog,
       child: Column(

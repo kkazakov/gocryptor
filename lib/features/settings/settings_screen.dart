@@ -124,7 +124,7 @@ class SettingsScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                   child: Column(
                     children: [
-                      _AboutRow(label: 'Version', value: '0.1.0'),
+                      _AboutRow(label: 'Version', value: '0.2.0'),
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Divider(color: c.line, height: 1),

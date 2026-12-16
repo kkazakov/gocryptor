@@ -122,9 +122,9 @@ class HomeScreen extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: c.surface,
         surfaceTintColor: Colors.transparent,
-        title: Text('Remove from list?', style: serifStyle(size: 28, color: c.ink)),
+        title: Text('Remove from app?', style: serifStyle(size: 28, color: c.ink)),
         content: Text(
-          '“${vault.name}” is removed from Gocryptor. The encrypted folder and its files are not touched.',
+          '“${vault.name}” will be removed from Gocryptor. The encrypted folder and its files stay on your device.',
           style: uiStyle(size: 13.5, color: c.muted, height: 1.5),
         ),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -143,7 +143,7 @@ class HomeScreen extends ConsumerWidget {
               foregroundColor: c.danger,
               textStyle: uiStyle(size: 14, weight: FontWeight.w600),
             ),
-            child: const Text('Remove'),
+            child: const Text('Remove from app'),
           ),
         ],
       ),

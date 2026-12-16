@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -455,31 +456,61 @@ func gcf_api_rename(sid C.int, oldPath *C.char, newPath *C.char, errBuf *C.char,
 	return 0
 }
 
-// gcf_api_copy copies a file inside the vault, decrypting and re-encrypting in 64 KiB chunks.
-// The destination must not exist. Returns 0 on success.
-//
-//export gcf_api_copy
-func gcf_api_copy(sid C.int, srcPath *C.char, dstPath *C.char, errBuf *C.char, errLen C.int) C.int {
-	srcP := C.GoString(srcPath)
-	dstP := C.GoString(dstPath)
-	sessionMu.RLock()
-	defer sessionMu.RUnlock()
-	value, ok := OpenedVolumes.Load(int(sid))
-	if !ok {
-		setErr(errBuf, errLen, "vault is locked")
-		return -1
+// ---------------- copy / move / export / import / delete helpers ----------------
+
+func modeIsDir(mode uint32) bool { return mode&uint32(syscall.S_IFMT) == uint32(syscall.S_IFDIR) }
+func modeIsReg(mode uint32) bool { return mode&uint32(syscall.S_IFMT) == uint32(syscall.S_IFREG) }
+
+func listVaultDirNames(volume *Volume, dir string) ([]string, error) {
+	fh, err := volume.rootNode.OpendirHandle(dir)
+	if err != nil {
+		return nil, err
 	}
-	volume := value.(*Volume)
+	defer fh.Release()
+	var names []string
+	for {
+		de := fh.Readdirent()
+		if de == nil {
+			break
+		}
+		if de.Name == "." || de.Name == ".." {
+			continue
+		}
+		names = append(names, de.Name)
+	}
+	return names, nil
+}
+
+// deleteVaultTree removes a file or a folder tree inside the vault.
+func deleteVaultTree(volume *Volume, p string) error {
+	st, err := volume.rootNode.Lookup(p)
+	if err != nil {
+		return err
+	}
+	if modeIsDir(st.Mode) {
+		names, err := listVaultDirNames(volume, p)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if err := deleteVaultTree(volume, volumePath(p, name)); err != nil {
+				return err
+			}
+		}
+		return volume.rootNode.Rmdir(p)
+	}
+	return volume.rootNode.Unlink(p)
+}
+
+func copyVaultFile(volume *Volume, srcP, dstP string) error {
 	src, err := volume.rootNode.Open(srcP, uint32(syscall.O_RDONLY))
 	if err != nil {
-		setErr(errBuf, errLen, "cannot open source: "+err.Error())
-		return -1
+		return err
 	}
 	defer src.Release()
 	dst, err := volume.rootNode.Create(dstP, uint32(syscall.O_RDWR), 0644)
 	if err != nil {
-		setErr(errBuf, errLen, "cannot create destination: "+err.Error())
-		return -1
+		return err
 	}
 	cleanup := true
 	defer func() {
@@ -495,8 +526,7 @@ func gcf_api_copy(sid C.int, srcPath *C.char, dstPath *C.char, errBuf *C.char, e
 	for {
 		out, rerr := src.Read(buf, offset)
 		if rerr != nil && !errors.Is(rerr, io.EOF) {
-			setErr(errBuf, errLen, fmt.Sprintf("read failed: %v", rerr))
-			return -1
+			return rerr
 		}
 		if len(out) == 0 {
 			break
@@ -505,17 +535,359 @@ func gcf_api_copy(sid C.int, srcPath *C.char, dstPath *C.char, errBuf *C.char, e
 		for written < len(out) {
 			n, werr := dst.Write(out[written:], int64(offset)+int64(written))
 			if werr != nil {
-				setErr(errBuf, errLen, fmt.Sprintf("write failed: %v", werr))
-				return -1
+				return werr
 			}
 			if n == 0 {
-				setErr(errBuf, errLen, "short write")
-				return -1
+				return io.ErrShortWrite
 			}
 			written += int(n)
 		}
 		offset += uint64(len(out))
 	}
 	cleanup = false
+	return nil
+}
+
+func copyVaultDir(volume *Volume, srcDir, dstDir string) error {
+	srcClean := strings.TrimSuffix(srcDir, "/")
+	if srcClean == "" {
+		srcClean = "/"
+	}
+	dstClean := strings.TrimSuffix(dstDir, "/")
+	if dstClean == "" {
+		dstClean = "/"
+	}
+	if dstClean == srcClean || (srcClean != "/" && strings.HasPrefix(dstClean, srcClean+"/")) {
+		return errors.New("cannot copy a folder into itself")
+	}
+	if _, err := volume.rootNode.Lookup(dstClean); err == nil {
+		return errors.New("destination already exists")
+	}
+	if err := volume.rootNode.Mkdir(dstClean, 0755); err != nil {
+		return err
+	}
+	names, err := listVaultDirNames(volume, srcClean)
+	if err != nil {
+		_ = deleteVaultTree(volume, dstClean)
+		return err
+	}
+	for _, name := range names {
+		srcChild := volumePath(srcClean, name)
+		dstChild := volumePath(dstClean, name)
+		st, lerr := volume.rootNode.Lookup(srcChild)
+		if lerr != nil {
+			_ = deleteVaultTree(volume, dstClean)
+			return lerr
+		}
+		if modeIsDir(st.Mode) {
+			err = copyVaultDir(volume, srcChild, dstChild)
+		} else if modeIsReg(st.Mode) {
+			err = copyVaultFile(volume, srcChild, dstChild)
+		} else {
+			err = fmt.Errorf("unsupported file type: %s", name)
+		}
+		if err != nil {
+			_ = deleteVaultTree(volume, dstClean)
+			return err
+		}
+	}
+	return nil
+}
+
+// copyVaultEntry copies a file or a whole folder tree inside the vault. Destination must not exist.
+func copyVaultEntry(volume *Volume, srcP, dstP string) error {
+	if srcP == "" || srcP == "/" {
+		return errors.New("cannot copy the vault root")
+	}
+	st, err := volume.rootNode.Lookup(srcP)
+	if err != nil {
+		return err
+	}
+	if modeIsDir(st.Mode) {
+		return copyVaultDir(volume, srcP, dstP)
+	}
+	if !modeIsReg(st.Mode) {
+		return errors.New("unsupported file type")
+	}
+	return copyVaultFile(volume, srcP, dstP)
+}
+
+// gcf_api_copy copies a file or folder tree inside the vault. The destination must not exist.
+//
+//export gcf_api_copy
+func gcf_api_copy(sid C.int, srcPath *C.char, dstPath *C.char, errBuf *C.char, errLen C.int) C.int {
+	srcP := C.GoString(srcPath)
+	dstP := C.GoString(dstPath)
+	sessionMu.RLock()
+	defer sessionMu.RUnlock()
+	value, ok := OpenedVolumes.Load(int(sid))
+	if !ok {
+		setErr(errBuf, errLen, "vault is locked")
+		return -1
+	}
+	volume := value.(*Volume)
+	if err := copyVaultEntry(volume, srcP, dstP); err != nil {
+		setErr(errBuf, errLen, "cannot copy: "+err.Error())
+		return -1
+	}
+	return 0
+}
+
+func uniqueHostPath(dir, name string) string {
+	candidate := filepath.Join(dir, name)
+	if _, err := os.Lstat(candidate); os.IsNotExist(err) {
+		return candidate
+	}
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	for i := 1; ; i++ {
+		c := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, i, ext))
+		if _, err := os.Lstat(c); os.IsNotExist(err) {
+			return c
+		}
+	}
+}
+
+func exportVaultEntry(volume *Volume, vaultPath, hostPath string) error {
+	st, err := volume.rootNode.Lookup(vaultPath)
+	if err != nil {
+		return err
+	}
+	if modeIsDir(st.Mode) {
+		if err := os.Mkdir(hostPath, 0755); err != nil {
+			return err
+		}
+		names, err := listVaultDirNames(volume, vaultPath)
+		if err != nil {
+			_ = os.RemoveAll(hostPath)
+			return err
+		}
+		for _, name := range names {
+			if err := exportVaultEntry(volume, volumePath(vaultPath, name), filepath.Join(hostPath, name)); err != nil {
+				_ = os.RemoveAll(hostPath)
+				return err
+			}
+		}
+		return nil
+	}
+	if !modeIsReg(st.Mode) {
+		return errors.New("unsupported file type")
+	}
+	src, err := volume.rootNode.Open(vaultPath, uint32(syscall.O_RDONLY))
+	if err != nil {
+		return err
+	}
+	defer src.Release()
+	out, err := os.OpenFile(hostPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return err
+	}
+	buf := make([]byte, 64*1024)
+	defer wipe(buf)
+	var offset uint64
+	for {
+		data, rerr := src.Read(buf, offset)
+		if rerr != nil && !errors.Is(rerr, io.EOF) {
+			_ = out.Close()
+			_ = os.Remove(hostPath)
+			return rerr
+		}
+		if len(data) == 0 {
+			break
+		}
+		if _, werr := out.Write(data); werr != nil {
+			_ = out.Close()
+			_ = os.Remove(hostPath)
+			return werr
+		}
+		offset += uint64(len(data))
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(hostPath)
+		return err
+	}
+	return nil
+}
+
+// gcf_api_export decrypts a vault file or folder tree into a host directory.
+// If move != 0, the vault entry is removed only after the whole export succeeded.
+// Existing destination names are avoided by appending " (n)".
+//
+//export gcf_api_export
+func gcf_api_export(sid C.int, cVaultPath *C.char, cDestDir *C.char, move C.int, errBuf *C.char, errLen C.int) C.int {
+	vp := C.GoString(cVaultPath)
+	destDir := C.GoString(cDestDir)
+	if vp == "" || vp == "/" {
+		setErr(errBuf, errLen, "cannot export the vault root")
+		return -1
+	}
+	if st, err := os.Stat(destDir); err != nil || !st.IsDir() {
+		setErr(errBuf, errLen, "destination folder is not available")
+		return -1
+	}
+	sessionMu.RLock()
+	defer sessionMu.RUnlock()
+	value, ok := OpenedVolumes.Load(int(sid))
+	if !ok {
+		setErr(errBuf, errLen, "vault is locked")
+		return -1
+	}
+	volume := value.(*Volume)
+	target := uniqueHostPath(destDir, path.Base(vp))
+	if err := exportVaultEntry(volume, vp, target); err != nil {
+		_ = os.RemoveAll(target)
+		setErr(errBuf, errLen, "export failed: "+err.Error())
+		return -1
+	}
+	if move != 0 {
+		if err := deleteVaultTree(volume, vp); err != nil {
+			setErr(errBuf, errLen, "Exported a decrypted copy to device storage, but couldn't remove the original from the vault: "+err.Error())
+			return -1
+		}
+	}
+	return 0
+}
+
+func importHostFile(volume *Volume, hostPath, vaultPath string) error {
+	in, err := os.Open(hostPath)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	fh, err := volume.rootNode.Create(vaultPath, uint32(syscall.O_RDWR), 0644)
+	if err != nil {
+		return err
+	}
+	ok := false
+	defer func() {
+		fh.Release()
+		if !ok {
+			_ = volume.rootNode.Unlink(vaultPath)
+		}
+	}()
+	buf := make([]byte, 64*1024)
+	defer wipe(buf)
+	var offset int64
+	for {
+		n, rerr := in.Read(buf)
+		if n > 0 {
+			written := 0
+			for written < n {
+				w, werr := fh.Write(buf[written:n], offset+int64(written))
+				if werr != nil {
+					return werr
+				}
+				if w == 0 {
+					return io.ErrShortWrite
+				}
+				written += int(w)
+			}
+			offset += int64(n)
+		}
+		if rerr != nil {
+			if errors.Is(rerr, io.EOF) {
+				break
+			}
+			return rerr
+		}
+	}
+	ok = true
+	return nil
+}
+
+func importHostDir(volume *Volume, hostDir, vaultDir string) error {
+	entries, err := os.ReadDir(hostDir)
+	if err != nil {
+		return err
+	}
+	for _, ent := range entries {
+		info, ierr := ent.Info()
+		if ierr != nil {
+			return ierr
+		}
+		name := ent.Name()
+		hp := filepath.Join(hostDir, name)
+		vp := volumePath(vaultDir, name)
+		if info.IsDir() {
+			if err := volume.rootNode.Mkdir(vp, 0755); err != nil {
+				return err
+			}
+			if err := importHostDir(volume, hp, vp); err != nil {
+				return err
+			}
+		} else if info.Mode().IsRegular() {
+			if err := importHostFile(volume, hp, vp); err != nil {
+				return err
+			}
+		} else {
+			return fmt.Errorf("unsupported file type: %s", name)
+		}
+	}
+	return nil
+}
+
+func sanitizeVaultName(name string) string {
+	name = strings.TrimSpace(strings.ReplaceAll(name, "/", "_"))
+	name = strings.ReplaceAll(name, "\x00", "_")
+	if name == "" || name == "." || name == ".." {
+		return "Imported folder"
+	}
+	return name
+}
+
+// gcf_api_import_folder encrypts a device folder tree into a new folder inside vaultDestDir.
+// If move != 0, the source folder is deleted only after the whole copy succeeded.
+//
+//export gcf_api_import_folder
+func gcf_api_import_folder(sid C.int, cSrc *C.char, cVaultDest *C.char, move C.int, errBuf *C.char, errLen C.int) C.int {
+	src := C.GoString(cSrc)
+	destDir := C.GoString(cVaultDest)
+	if destDir == "" {
+		destDir = "/"
+	}
+	if src == "" {
+		setErr(errBuf, errLen, "source folder is not available")
+		return -1
+	}
+	st, err := os.Stat(src)
+	if err != nil || !st.IsDir() {
+		setErr(errBuf, errLen, "source folder is not available")
+		return -1
+	}
+	sessionMu.RLock()
+	defer sessionMu.RUnlock()
+	value, ok := OpenedVolumes.Load(int(sid))
+	if !ok {
+		setErr(errBuf, errLen, "vault is locked")
+		return -1
+	}
+	volume := value.(*Volume)
+
+	cleanSrc := strings.TrimRight(src, string(filepath.Separator))
+	base := sanitizeVaultName(filepath.Base(cleanSrc))
+	name := base
+	candidate := volumePath(destDir, name)
+	for i := 1; ; i++ {
+		if _, lerr := volume.rootNode.Lookup(candidate); lerr != nil {
+			break
+		}
+		name = fmt.Sprintf("%s (%d)", base, i)
+		candidate = volumePath(destDir, name)
+	}
+	if err := volume.rootNode.Mkdir(candidate, 0755); err != nil {
+		setErr(errBuf, errLen, "cannot create folder in vault: "+err.Error())
+		return -1
+	}
+	if err := importHostDir(volume, cleanSrc, candidate); err != nil {
+		_ = deleteVaultTree(volume, candidate)
+		setErr(errBuf, errLen, "import failed: "+err.Error())
+		return -1
+	}
+	if move != 0 {
+		if err := os.RemoveAll(cleanSrc); err != nil {
+			setErr(errBuf, errLen, "Copied into the vault, but couldn't remove the source folder from this device: "+err.Error())
+			return -1
+		}
+	}
 	return 0
 }

@@ -9,17 +9,39 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../core/models/device_media.dart';
 import '../../core/storage/providers.dart';
+import 'device_folder_picker_screen.dart';
 
 class MediaImportArgs {
   const MediaImportArgs({
+    required this.vaultId,
     required this.sessionId,
     required this.destPath,
     required this.folderName,
   });
 
+  final String vaultId;
   final int sessionId;
   final String destPath;
   final String folderName;
+}
+
+/// What the picker returns to the browser: either selected media files or a device folder.
+class DeviceImportPick {
+  const DeviceImportPick.media({
+    required this.paths,
+    required this.uris,
+    required this.move,
+  }) : folderPath = null;
+
+  const DeviceImportPick.folder(this.folderPath)
+      : paths = const [],
+        uris = const [],
+        move = false;
+
+  final List<String> paths;
+  final List<String> uris;
+  final bool move;
+  final String? folderPath;
 }
 
 /// In-app picker for plaintext photos and videos on the device.
@@ -38,6 +60,7 @@ class _DeviceMediaPickerScreenState extends ConsumerState<DeviceMediaPickerScree
   List<DeviceMediaItem>? _items;
   String? _error;
   final Set<String> _selected = {};
+  bool _move = false;
 
   @override
   void initState() {
@@ -67,6 +90,68 @@ class _DeviceMediaPickerScreenState extends ConsumerState<DeviceMediaPickerScree
     setState(() {
       if (!_selected.add(item.path)) _selected.remove(item.path);
     });
+  }
+
+  Future<void> _returnSelection() async {
+    if (_selected.isEmpty) return;
+    final count = _selected.length;
+    if (_move) {
+      final c = context.colors;
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierColor: c.scrim,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: c.surface,
+          surfaceTintColor: Colors.transparent,
+          title: Text('Move into the vault?', style: serifStyle(size: 26, color: c.ink)),
+          content: Text(
+            'The $count selected ${count == 1 ? 'item' : 'items'} will be encrypted into the vault, then removed from this device.',
+            style: uiStyle(size: 13.5, color: c.muted, height: 1.5),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              style: TextButton.styleFrom(
+                foregroundColor: c.muted,
+                textStyle: uiStyle(size: 14, weight: FontWeight.w500),
+              ),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(
+                foregroundColor: c.danger,
+                textStyle: uiStyle(size: 14, weight: FontWeight.w600),
+              ),
+              child: const Text('Move'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    final all = _items ?? const <DeviceMediaItem>[];
+    final picked = all.where((i) => _selected.contains(i.path)).toList();
+    if (picked.isEmpty) return;
+    context.pop<DeviceImportPick>(DeviceImportPick.media(
+      paths: picked.map((e) => e.path).toList(),
+      uris: picked.map((e) => e.uri ?? '').toList(),
+      move: _move,
+    ));
+  }
+
+  Future<void> _importFolder() async {
+    final path = await context.push<String>(
+      '/vault/${widget.args.vaultId}/device-folders',
+      extra: const DeviceFolderPickerArgs(
+        title: 'Import folder',
+        confirmLabel: 'Select this folder',
+        allowCreateFolder: false,
+      ),
+    );
+    if (path == null || !mounted) return;
+    context.pop<DeviceImportPick>(DeviceImportPick.folder(path));
   }
 
   @override
@@ -118,25 +203,33 @@ class _DeviceMediaPickerScreenState extends ConsumerState<DeviceMediaPickerScree
                           ],
                         ),
                       ),
+                      SquareIconButton(
+                        icon: Icons.folder_open_outlined,
+                        tooltip: 'Import a folder…',
+                        onTap: _importFolder,
+                        iconSize: 21,
+                      ),
                     ],
                   ),
                 ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 10),
+                  padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal - 8, 8),
                   child: Row(
                     children: [
-                      Text(
-                        items == null
-                            ? ''
-                            : '${items.length} ${items.length == 1 ? 'item' : 'items'} on this device',
-                        style: uiStyle(size: 12.5, color: c.muted),
-                      ),
-                      const Spacer(),
-                      if (selectedCount > 0)
-                        Text(
-                          '$selectedCount selected',
-                          style: uiStyle(size: 12.5, weight: FontWeight.w600, color: c.accent),
+                      Expanded(
+                        child: Text(
+                          items == null
+                              ? ''
+                              : '${items.length} ${items.length == 1 ? 'item' : 'items'} on this device${selectedCount > 0 ? ' · $selectedCount selected' : ''}',
+                          style: uiStyle(size: 12.5, color: c.muted),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                      ),
+                      _CopyMoveToggle(
+                        move: _move,
+                        onChanged: (v) => setState(() => _move = v),
+                      ),
                     ],
                   ),
                 ),
@@ -149,11 +242,11 @@ class _DeviceMediaPickerScreenState extends ConsumerState<DeviceMediaPickerScree
                     child: PrimaryButton(
                       label: selectedCount == 0
                           ? 'Select photos or videos'
-                          : 'Import $selectedCount ${selectedCount == 1 ? 'item' : 'items'}',
-                      leading: const Icon(Icons.file_download_outlined),
-                      onTap: selectedCount == 0
-                          ? null
-                          : () => context.pop<List<String>>(_selected.toList()),
+                          : _move
+                              ? 'Move $selectedCount ${selectedCount == 1 ? 'item' : 'items'} into vault'
+                              : 'Copy $selectedCount ${selectedCount == 1 ? 'item' : 'items'} into vault',
+                      leading: Icon(_move ? Icons.drive_file_move_outlined : Icons.file_download_outlined),
+                      onTap: selectedCount == 0 ? null : _returnSelection,
                     ),
                   ),
                 ),
@@ -357,6 +450,59 @@ class _DeviceMediaTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _CopyMoveToggle extends StatelessWidget {
+  const _CopyMoveToggle({required this.move, required this.onChanged});
+
+  final bool move;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    Widget segment({required bool isMove, required String label}) {
+      final active = move == isMove;
+      return Material(
+        color: active ? c.surface : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        elevation: active && Theme.of(context).brightness == Brightness.light ? 1 : 0,
+        shadowColor: Colors.black26,
+        child: InkWell(
+          onTap: () => onChanged(isMove),
+          child: SizedBox(
+            height: 30,
+            width: 52,
+            child: Center(
+              child: Text(
+                label,
+                style: uiStyle(
+                  size: 12.5,
+                  weight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? c.ink : c.muted,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(11)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          segment(isMove: false, label: 'Copy'),
+          const SizedBox(width: 2),
+          segment(isMove: true, label: 'Move'),
+        ],
       ),
     );
   }

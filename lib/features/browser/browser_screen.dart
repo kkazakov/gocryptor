@@ -15,8 +15,10 @@ import '../../core/models/entry.dart';
 import '../../core/storage/providers.dart';
 import '../viewer/image_viewer_screen.dart';
 import '../viewer/video_viewer_screen.dart';
+import 'device_folder_picker_screen.dart';
 import 'device_media_picker_screen.dart';
 import 'folder_destination_sheet.dart';
+import 'import_folder_sheet.dart';
 import 'media_actions_sheet.dart';
 import 'new_folder_sheet.dart';
 
@@ -292,50 +294,121 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
     final session = ref.read(vaultSessionProvider).session;
     if (session == null) return;
     final args = MediaImportArgs(
+      vaultId: session.vault.id,
       sessionId: session.sessionId,
       destPath: _path,
       folderName: _folderTitle(session.vault.name),
     );
-    final selected = await context.push<List<String>>('/vault/${session.vault.id}/import', extra: args);
-    if (!mounted || selected == null || selected.isEmpty) return;
+    final pick = await context.push<DeviceImportPick>('/vault/${session.vault.id}/import', extra: args);
+    if (!mounted || pick == null) return;
     final live = ref.read(vaultSessionProvider).session;
     if (live == null) return;
-    final count = selected.length;
-    setState(() => _operation = 'Copying $count ${count == 1 ? 'item' : 'items'} into the vault…');
+    if (pick.folderPath != null) {
+      await _importDeviceFolder(live, pick.folderPath!);
+      return;
+    }
+    if (pick.paths.isEmpty) return;
+    final count = pick.paths.length;
+    final moving = pick.move;
+    setState(() => _operation = '${moving ? 'Moving' : 'Copying'} $count ${count == 1 ? 'item' : 'items'} into the vault…');
     try {
-      final created = await ref.read(platformBridgeProvider).importMedia(live.sessionId, _path, selected);
+      final created = await ref.read(platformBridgeProvider).importMedia(
+        live.sessionId,
+        _path,
+        pick.paths,
+        uris: pick.uris,
+        move: moving,
+      );
       if (!mounted) return;
       await _refreshAfterChange();
       if (!mounted) return;
       final n = created.length;
-      showAppSnack(context, 'Copied $n ${n == 1 ? 'item' : 'items'} into ${_folderTitle(live.vault.name)}.');
+      showAppSnack(context, '${moving ? 'Moved' : 'Copied'} $n ${n == 1 ? 'item' : 'items'} into ${_folderTitle(live.vault.name)}.');
     } on PlatformException catch (e) {
-      if (mounted) showAppSnack(context, e.message ?? 'Import failed.');
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (mounted) showAppSnack(context, e.message ?? (moving ? 'Move failed.' : 'Import failed.'));
     } catch (_) {
-      if (mounted) showAppSnack(context, 'Import failed.');
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (mounted) showAppSnack(context, moving ? 'Move failed.' : 'Import failed.');
     } finally {
       if (mounted) setState(() => _operation = null);
     }
   }
 
-  Future<void> _showMediaActions(VaultEntry entry) async {
+  Future<void> _importDeviceFolder(UnlockedSession session, String folderPath) async {
+    final folderName = baseName(folderPath);
+    final choice = await showFolderImportSheet(
+      context,
+      folderName: folderName,
+      insideName: _folderTitle(session.vault.name),
+    );
+    if (choice == null || !mounted) return;
+    final moving = choice == 'move';
+    final live = ref.read(vaultSessionProvider).session;
+    if (live == null) return;
+    var sourceFiles = <String>[];
+    if (moving) {
+      try {
+        sourceFiles = await collectDeviceFilesInBackground(folderPath);
+      } catch (_) {
+        sourceFiles = <String>[];
+      }
+    }
+    setState(() => _operation = '${moving ? 'Moving' : 'Copying'} “$folderName” into the vault…');
+    try {
+      await importFolderInBackground(live.sessionId, folderPath, _path, move: moving);
+      if (moving) unawaited(ref.read(platformBridgeProvider).scanPaths(sourceFiles));
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (!mounted) return;
+      showAppSnack(context, '${moving ? 'Moved' : 'Copied'} “$folderName” into ${_folderTitle(live.vault.name)}.');
+    } on VaultException catch (e) {
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (mounted) showAppSnack(context, moving ? 'Could not move the folder.' : 'Could not copy the folder.');
+    } finally {
+      if (mounted) setState(() => _operation = null);
+    }
+  }
+
+  Future<void> _showEntryActions(VaultEntry entry) async {
     if (_operation != null) return;
-    final action = await showMediaActionsSheet(context, entry);
+    final action = await showEntryActionsSheet(context, entry);
     if (action == null || !mounted) return;
+    switch (action) {
+      case 'move_in':
+      case 'copy_in':
+        await _moveOrCopyEntry(entry, moving: action == 'move_in');
+      case 'copy_out':
+      case 'move_out':
+        await _exportEntry(entry, moving: action == 'move_out');
+      case 'delete':
+        await _deleteEntry(entry);
+    }
+  }
+
+  Future<void> _moveOrCopyEntry(VaultEntry entry, {required bool moving}) async {
     final session = ref.read(vaultSessionProvider).session;
     if (session == null) return;
-    final moving = action == 'move';
+    final forbidden = entry.isFolder ? entry.path : parentVaultPath(entry.path);
     final dest = await showFolderDestinationSheet(
       context,
       sessionId: session.sessionId,
       vaultName: session.vault.name,
       title: moving ? 'Move to…' : 'Copy to…',
       actionLabel: moving ? 'Move here' : 'Copy here',
-      disabledPath: parentVaultPath(entry.path),
+      forbiddenPath: forbidden,
     );
     if (dest == null || !mounted) return;
     final live = ref.read(vaultSessionProvider).session;
     if (live == null) return;
+    final kind = entry.isFolder ? 'folder' : 'file';
     setState(() => _operation = moving ? 'Moving “${entry.name}”…' : 'Copying “${entry.name}”…');
     try {
       final existing = await listInBackground(live.sessionId, dest);
@@ -350,18 +423,162 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
       await _refreshAfterChange();
       if (!mounted) return;
       final where = dest == '/' ? live.vault.name : baseName(dest);
-      showAppSnack(context, moving ? 'Moved to $where.' : 'Copied to $where.');
+      showAppSnack(context, moving ? 'Moved $kind to $where.' : 'Copied $kind to $where.');
     } on VaultException catch (e) {
+      if (!mounted) return;
+      await _refreshAfterChange();
       if (mounted) {
         showAppSnack(
           context,
-          _friendlyError(e.message, fallback: moving ? 'Could not move the file.' : 'Could not copy the file.'),
+          _friendlyError(e.message, fallback: moving ? 'Could not move the $kind.' : 'Could not copy the $kind.'),
         );
       }
     } catch (_) {
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (mounted) showAppSnack(context, moving ? 'Could not move the $kind.' : 'Could not copy the $kind.');
+    } finally {
+      if (mounted) setState(() => _operation = null);
+    }
+  }
+
+  Future<void> _exportEntry(VaultEntry entry, {required bool moving}) async {
+    if (_operation != null) return;
+    final session = ref.read(vaultSessionProvider).session;
+    if (session == null) return;
+    final dest = await context.push<String>(
+      '/vault/${session.vault.id}/device-folders',
+      extra: DeviceFolderPickerArgs(
+        title: moving ? 'Move out of vault' : 'Copy out of vault',
+        confirmLabel: moving ? 'Move here' : 'Copy here',
+      ),
+    );
+    if (dest == null || !mounted) return;
+    final live = ref.read(vaultSessionProvider).session;
+    if (live == null) return;
+    final confirmed = await _confirmExport(entry, dest, moving);
+    if (confirmed != true || !mounted) return;
+    final live2 = ref.read(vaultSessionProvider).session;
+    if (live2 == null) return;
+    final kind = entry.isFolder ? 'folder' : 'file';
+    setState(() => _operation = '${moving ? 'Moving' : 'Copying'} “${entry.name}” out of the vault…');
+    try {
+      await exportEntryInBackground(live2.sessionId, entry.path, dest, move: moving);
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        moving
+            ? 'Moved $kind “${entry.name}” to ${baseName(dest)}.'
+            : 'Copied $kind “${entry.name}” to ${baseName(dest)}.',
+      );
+    } on VaultException catch (e) {
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (!mounted) return;
+      await _refreshAfterChange();
       if (mounted) {
-        showAppSnack(context, moving ? 'Could not move the file.' : 'Could not copy the file.');
+        showAppSnack(context, moving ? 'Could not move the $kind out of the vault.' : 'Could not copy the $kind out of the vault.');
       }
+    } finally {
+      if (mounted) setState(() => _operation = null);
+    }
+  }
+
+  Future<bool?> _confirmExport(VaultEntry entry, String destDir, bool moving) {
+    final c = context.colors;
+    final destLabel = destDir == kDeviceStorageRoot ? 'Internal storage' : baseName(destDir);
+    return showDialog<bool>(
+      context: context,
+      barrierColor: c.scrim,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          moving ? 'Move out of vault?' : 'Copy out of vault?',
+          style: serifStyle(size: 26, color: c.ink),
+        ),
+        content: Text(
+          'A decrypted copy of “${entry.name}” will be saved to $destLabel. Anyone with access to this device can open it.'
+          '${moving ? ' The original will be removed from the vault after the copy succeeds.' : ''}',
+          style: uiStyle(size: 13.5, color: c.muted, height: 1.5),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: TextButton.styleFrom(
+              foregroundColor: c.muted,
+              textStyle: uiStyle(size: 14, weight: FontWeight.w500),
+            ),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: c.accent,
+              textStyle: uiStyle(size: 14, weight: FontWeight.w600),
+            ),
+            child: Text(moving ? 'Move out' : 'Copy out'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteEntry(VaultEntry entry) async {
+    if (_operation != null || entry.isFolder) return;
+    final c = context.colors;
+    final label = entry.isVideo ? 'video' : 'photo';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: c.scrim,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        title: Text('Delete $label?', style: serifStyle(size: 26, color: c.ink)),
+        content: Text(
+          '“${entry.name}” will be removed from the vault permanently. This can’t be undone.',
+          style: uiStyle(size: 13.5, color: c.muted, height: 1.5),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: TextButton.styleFrom(
+              foregroundColor: c.muted,
+              textStyle: uiStyle(size: 14, weight: FontWeight.w500),
+            ),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: c.danger,
+              textStyle: uiStyle(size: 14, weight: FontWeight.w600),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final live = ref.read(vaultSessionProvider).session;
+    if (live == null) return;
+    setState(() => _operation = 'Deleting “${entry.name}”…');
+    try {
+      await deleteFileInBackground(live.sessionId, entry.path);
+      if (!mounted) return;
+      await _refreshAfterChange();
+      if (!mounted) return;
+      showAppSnack(context, 'Deleted “${entry.name}”.');
+    } on VaultException catch (e) {
+      if (mounted) showAppSnack(context, e.message);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'Could not delete the $label.');
     } finally {
       if (mounted) setState(() => _operation = null);
     }
@@ -716,7 +933,7 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
                 videoDurationMs: _videoDurations[entry.path],
                 videoThumbnail: _videoThumbs[entry.path],
                 onTap: () => _openEntry(entry),
-                onLongPress: (entry.isImage || entry.isVideo) ? () => _showMediaActions(entry) : null,
+                onLongPress: (entry.isFolder || entry.isImage || entry.isVideo) ? () => _showEntryActions(entry) : null,
               );
             },
           );
@@ -738,7 +955,7 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
           videoDurationMs: _videoDurations[entry.path],
           videoThumbnail: _videoThumbs[entry.path],
           onTap: () => _openEntry(entry),
-          onLongPress: (entry.isImage || entry.isVideo) ? () => _showMediaActions(entry) : null,
+          onLongPress: (entry.isFolder || entry.isImage || entry.isVideo) ? () => _showEntryActions(entry) : null,
         );
       },
     );

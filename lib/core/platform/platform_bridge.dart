@@ -118,9 +118,15 @@ class PlatformBridge {
         .toList(growable: false);
   }
 
-  /// Copies the selected device files into the vault folder on a background thread.
+  /// Copies or moves the selected device files into the vault folder on a background thread.
   /// Returns the vault-relative names that were created.
-  Future<List<String>> importMedia(int sessionId, String dirPath, List<String> paths) async {
+  Future<List<String>> importMedia(
+    int sessionId,
+    String dirPath,
+    List<String> paths, {
+    List<String> uris = const [],
+    bool move = false,
+  }) async {
     if (!_isAndroid) {
       throw PlatformException(code: 'unsupported', message: 'Import requires Android.');
     }
@@ -128,8 +134,22 @@ class PlatformBridge {
       'sessionId': sessionId,
       'dirPath': dirPath,
       'paths': paths,
+      'uris': uris,
+      'move': move,
     });
     return raw?.cast<String>() ?? const [];
+  }
+
+  /// Asks the Android media scanner to refresh entries for the given paths.
+  Future<void> scanPaths(List<String> paths) async {
+    if (!_isAndroid || paths.isEmpty) return;
+    try {
+      await _platformChannel.invokeMethod('scanPaths', {'paths': paths});
+    } on PlatformException {
+      // Index refresh is best-effort; files are already encrypted in the vault.
+    } on MissingPluginException {
+      // Host tests.
+    }
   }
 
   Future<void> _videoInvoke(String method, String id, {Map<String, dynamic>? extra}) async {
