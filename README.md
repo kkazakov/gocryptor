@@ -12,7 +12,7 @@ Built with Flutter, a small MIT-licensed Go crypto core (vendored [libgocryptfs]
 - **Create new vaults** — pick an empty folder, set a name and password; a standard gocryptfs v2 vault is initialised (AES-256-GCM, or XChaCha20-Poly1305 when the CPU lacks AES acceleration).
 - **Unlock** — password is verified on a worker isolate; wrong password, corrupt vault and missing-permission states are shown inline. Passwords are zeroed right after use and never stored.
 - **Browse** — folders, images, videos and other files; grid and list modes (remembered per vault), natural sorting, breadcrumbs, folder tree, loading/empty/error states.
-- **View** — in-app image viewer (swipe between images, anchored zoom, tablet filmstrip and arrows) with **animated GIF playback**, and in-app video player (streamed and seekable straight from the encrypted file via a custom Media3 `DataSource`; no plaintext temp files). Video playback has a mute/unmute button in the player controls. Settings has **Loop videos** (default off) and **Start videos muted** (default off).
+- **View** — unified in-app media viewer: swipe left/right across photos, **animated GIFs** and videos in one gallery, direct pinch-to-zoom/pan from the first gesture on both photos and videos (no double-tap needed), tablet filmstrip (including video thumbnails) and arrows. Videos stream and seek straight from the encrypted file via a custom Media3 `DataSource` (no plaintext temp files), **auto-play when opened or swiped to**, have a mute/unmute button and can loop (Settings → **Loop videos**, off by default; **Start videos muted**, off by default). **Long-press in fullscreen** opens the same actions as the grid (move/copy in or out of the vault, delete); when the current item is moved or deleted the viewer advances to the next item (or the previous one if it was the last).
 - **Create folders** inside a vault and inside device export destinations.
 - **Add photos & videos from the device** via a built-in in-app media picker (no system picker activity while unlocked, so strict locking stays intact). Files are encrypted directly into the current folder; duplicate names get ` (1)`, ` (2)`, …
 - **Copy / move photos and videos** to another folder inside the vault (long-press an image or video tile/row).
@@ -45,7 +45,7 @@ Captured on Android 15 virtual devices (phone 1080×2400, tablet 1280×800):
 
 Dark theme: [home](docs/screenshots/phone_home_dark.png) · [browser grid](docs/screenshots/phone_browser_grid_dark.png) · [settings](docs/screenshots/phone_settings_dark.png)
 
-Playback: [GIF viewer](docs/screenshots/phone_gif_viewer.png) · [start muted](docs/screenshots/phone_video_muted.png) · [looping](docs/screenshots/phone_video_loop.png) · [ended (loop off)](docs/screenshots/phone_video_ended.png) · [playback settings](docs/screenshots/phone_settings_playback.png)
+Playback: [GIF viewer](docs/screenshots/phone_gif_viewer.png) · [start muted](docs/screenshots/phone_video_muted.png) · [looping](docs/screenshots/phone_video_loop.png) · [ended (loop off)](docs/screenshots/phone_video_ended.png) · [playback settings](docs/screenshots/phone_settings_playback.png) · [tablet media viewer](docs/screenshots/tablet_media_viewer.png)
 
 Updates: [update available dialog](docs/screenshots/phone_update_dialog.png) · [updates setting](docs/screenshots/phone_settings_updates.png)
 
@@ -94,7 +94,7 @@ lib/
   features/
     vaults/       home, add vault, unlock, create vault flows
     browser/      adaptive browser, folder tree, thumbnails, new folder, media/folder pickers, copy/move/export/delete actions
-    viewer/       image viewer (swipe/zoom/filmstrip), ExoPlayer video viewer
+    viewer/       unified media viewer (swipe/pinch zoom/filmstrip/autoplay/actions)
     settings/     appearance + privacy/about
 native/
   gocryptfs/      vendored libgocryptfs (MIT) + read/write C API (api.go) + without_openssl build
@@ -113,8 +113,8 @@ test/                         unit tests, host FFI integration tests, fixtures c
 ## Verification
 
 - `flutter analyze` — clean.
-- `flutter test` — 22 tests: model/sorting/format helpers, theme/registry/settings persistence (theme, loop videos, start muted, check updates on start default on), host FFI integration tests against reference volumes created by upstream `gocryptfs` v2.7.0 (AES-GCM, XChaCha20, plaintext names, long names; unlock/wrong password, listing, decryption, mkdir, file/folder copy, rename, whole-folder copy/move, export copy/move, folder import copy/move, delete, create-vault), GIF classification, and update-check version comparison + local HTTP response handling.
-- Emulator end-to-end (Android 15 phone + tablet AVDs): add folder via SAF, create vault, unlock/wrong password, grid/list, image swipe + double-tap zoom, tablet filmstrip, video playback with JNI DataSource, new folder, in-app media import (copy), media Move mode, folder import (copy + move), folder copy/move inside vault, export folder copy + move out to device, delete photo, remove vault via long-press — then verified with upstream `gocryptfs` on the host that the resulting vault decrypts and imported/copied/moved/exported files are byte-identical; device source deletion and MediaStore refresh were checked for Move operations.
+- `flutter test` — 27 tests: model/sorting/format helpers, theme/registry/settings persistence (theme, loop videos, start muted, check updates on start default on), host FFI integration tests against reference volumes created by upstream `gocryptfs` v2.7.0 (AES-GCM, XChaCha20, plaintext names, long names; unlock/wrong password, listing, decryption, mkdir, file/folder copy, rename, whole-folder copy/move, export copy/move, folder import copy/move, delete, create-vault), GIF classification, media-viewer zoom math + pinch/swipe/tap/long-press gestures, and update-check version comparison + local HTTP response handling.
+- Emulator end-to-end (Android 15 phone + tablet AVDs): add folder via SAF, create vault, unlock/wrong password, grid/list, unified media viewer with photo/video swipe, video auto-play, direct pinch zoom on photo and video, fullscreen long-press actions advancing after move/delete, tablet filmstrip, video playback with JNI DataSource, new folder, in-app media import (copy), media Move mode, folder import (copy + move), folder copy/move inside vault, export folder copy + move out to device, delete photo, remove vault via long-press — then verified with upstream `gocryptfs` on the host that the resulting vault decrypts and imported/copied/moved/exported files are byte-identical; device source deletion and MediaStore refresh were checked for Move operations.
 - Release build checked: no `ACCESS_NETWORK_STATE`; `INTERNET` present for update checks; `FLAG_SECURE` active while unlocked (screencap returns black) and cleared on lock; release-mode JNI (video thumbnails/playback) works after R8.
 - 16 KB page alignment verified on both ELF shared libraries.
 

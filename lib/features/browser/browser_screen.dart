@@ -13,10 +13,10 @@ import '../../core/crypto/native_core.dart';
 import '../../core/crypto/session_controller.dart';
 import '../../core/models/entry.dart';
 import '../../core/storage/providers.dart';
-import '../viewer/image_viewer_screen.dart';
-import '../viewer/video_viewer_screen.dart';
+import '../viewer/media_viewer_screen.dart';
 import 'device_folder_picker_screen.dart';
 import 'device_media_picker_screen.dart';
+import 'entry_action_dialogs.dart';
 import 'folder_destination_sheet.dart';
 import 'import_folder_sheet.dart';
 import 'media_actions_sheet.dart';
@@ -212,36 +212,34 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
 
   // ---------------- open entries ----------------
 
-  void _openEntry(VaultEntry entry) {
+  Future<void> _openEntry(VaultEntry entry) async {
     final session = ref.read(vaultSessionProvider).session;
     if (session == null) return;
     if (entry.isFolder) {
-      unawaited(_load(entry.path));
+      await _load(entry.path);
       return;
     }
-    if (entry.isImage) {
-      final images = _entries.where((e) => e.isImage).toList();
-      final index = images.indexWhere((e) => e.path == entry.path);
-      context.push(
-        '/vault/${session.vault.id}/image',
-        extra: ImageViewerArgs(
+    if (entry.isImage || entry.isVideo) {
+      final media = _entries.where((e) => e.isImage || e.isVideo).toList();
+      final index = media.indexWhere((e) => e.path == entry.path);
+      final videoThumbs = <String, Uint8List>{
+        for (final e in media)
+          if (e.isVideo && _videoThumbs[e.path] != null) e.path: _videoThumbs[e.path]!,
+      };
+      await context.push(
+        '/vault/${session.vault.id}/media',
+        extra: MediaViewerArgs(
           sessionId: session.sessionId,
-          images: images,
+          vaultId: session.vault.id,
+          vaultName: session.vault.name,
+          folderName: _folderTitle(session.vault.name),
+          entries: media,
           initialIndex: index < 0 ? 0 : index,
-          folderName: _folderTitle(session.vault.name),
+          videoThumbnails: videoThumbs,
         ),
       );
-      return;
-    }
-    if (entry.isVideo) {
-      context.push(
-        '/vault/${session.vault.id}/video',
-        extra: VideoViewerArgs(
-          sessionId: session.sessionId,
-          entry: entry,
-          folderName: _folderTitle(session.vault.name),
-        ),
-      );
+      if (!mounted) return;
+      await _refreshAfterChange();
       return;
     }
     showAppSnack(context, 'Can’t preview this file type');
@@ -456,7 +454,7 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
     if (dest == null || !mounted) return;
     final live = ref.read(vaultSessionProvider).session;
     if (live == null) return;
-    final confirmed = await _confirmExport(entry, dest, moving);
+    final confirmed = await showExportEntryDialog(context, entry, dest, moving: moving);
     if (confirmed != true || !mounted) return;
     final live2 = ref.read(vaultSessionProvider).session;
     if (live2 == null) return;
@@ -488,83 +486,9 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
     }
   }
 
-  Future<bool?> _confirmExport(VaultEntry entry, String destDir, bool moving) {
-    final c = context.colors;
-    final destLabel = destDir == kDeviceStorageRoot ? 'Internal storage' : baseName(destDir);
-    return showDialog<bool>(
-      context: context,
-      barrierColor: c.scrim,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          moving ? 'Move out of vault?' : 'Copy out of vault?',
-          style: serifStyle(size: 26, color: c.ink),
-        ),
-        content: Text(
-          'A decrypted copy of “${entry.name}” will be saved to $destLabel. Anyone with access to this device can open it.'
-          '${moving ? ' The original will be removed from the vault after the copy succeeds.' : ''}',
-          style: uiStyle(size: 13.5, color: c.muted, height: 1.5),
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            style: TextButton.styleFrom(
-              foregroundColor: c.muted,
-              textStyle: uiStyle(size: 14, weight: FontWeight.w500),
-            ),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: c.accent,
-              textStyle: uiStyle(size: 14, weight: FontWeight.w600),
-            ),
-            child: Text(moving ? 'Move out' : 'Copy out'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _deleteEntry(VaultEntry entry) async {
     if (_operation != null || entry.isFolder) return;
-    final c = context.colors;
-    final label = entry.isVideo ? 'video' : 'photo';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierColor: c.scrim,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.surface,
-        surfaceTintColor: Colors.transparent,
-        title: Text('Delete $label?', style: serifStyle(size: 26, color: c.ink)),
-        content: Text(
-          '“${entry.name}” will be removed from the vault permanently. This can’t be undone.',
-          style: uiStyle(size: 13.5, color: c.muted, height: 1.5),
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            style: TextButton.styleFrom(
-              foregroundColor: c.muted,
-              textStyle: uiStyle(size: 14, weight: FontWeight.w500),
-            ),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: c.danger,
-              textStyle: uiStyle(size: 14, weight: FontWeight.w600),
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await showDeleteEntryDialog(context, entry);
     if (confirmed != true || !mounted) return;
     final live = ref.read(vaultSessionProvider).session;
     if (live == null) return;
@@ -578,7 +502,7 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
     } on VaultException catch (e) {
       if (mounted) showAppSnack(context, e.message);
     } catch (_) {
-      if (mounted) showAppSnack(context, 'Could not delete the $label.');
+      if (mounted) showAppSnack(context, 'Could not delete the item.');
     } finally {
       if (mounted) setState(() => _operation = null);
     }
@@ -1227,27 +1151,25 @@ class _GridTile extends StatelessWidget {
               logicalWidth: tileWidth,
               fit: BoxFit.cover,
             ),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(onTap: onTap, onLongPress: onLongPress),
-          ),
           if (isVideo) ...[
-            Center(
-              child: Container(
-                width: wide ? 36 : 30,
-                height: wide ? 36 : 30,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  shape: BoxShape.circle,
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3)),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  size: wide ? 21 : 18,
-                  color: const Color(0xFF13201A),
+            IgnorePointer(
+              child: Center(
+                child: Container(
+                  width: wide ? 36 : 30,
+                  height: wide ? 36 : 30,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    shape: BoxShape.circle,
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 3)),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    size: wide ? 21 : 18,
+                    color: const Color(0xFF13201A),
+                  ),
                 ),
               ),
             ),
@@ -1255,24 +1177,30 @@ class _GridTile extends StatelessWidget {
               Positioned(
                 right: wide ? 9 : 7,
                 bottom: wide ? 9 : 7,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xBD090F0C),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    formatDuration(videoDurationMs!),
-                    style: uiStyle(
-                      size: 10.5,
-                      weight: FontWeight.w600,
-                      color: Colors.white,
-                      letterSpacing: 0.01,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xBD090F0C),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      formatDuration(videoDurationMs!),
+                      style: uiStyle(
+                        size: 10.5,
+                        weight: FontWeight.w600,
+                        color: Colors.white,
+                        letterSpacing: 0.01,
+                      ),
                     ),
                   ),
                 ),
               ),
           ],
+          Material(
+            color: Colors.transparent,
+            child: InkWell(onTap: onTap, onLongPress: onLongPress),
+          ),
         ],
       ),
     );

@@ -2,18 +2,21 @@ package dev.gocryptor.app.video
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.TextureView
 import android.view.View
+import android.widget.FrameLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.ui.PlayerView
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
@@ -26,6 +29,7 @@ import java.io.ByteArrayOutputStream
 class VideoHost(messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, CHANNEL)
     private val players = HashMap<String, ExoPlayer>()
+    private val views = HashMap<String, View>()
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -49,8 +53,26 @@ class VideoHost(messenger: BinaryMessenger) {
                     result.success(null)
                 }
                 "getPosition" -> result.success(players[id]?.currentPosition ?: 0L)
+                "setZoom" -> {
+                    val scale = (call.argument<Number>("scale")?.toFloat() ?: 1f).coerceIn(1f, 8f)
+                    val tx = call.argument<Number>("tx")?.toFloat() ?: 0f
+                    val ty = call.argument<Number>("ty")?.toFloat() ?: 0f
+                    val view = views[id]
+                    if (view != null) {
+                        val density = view.resources.displayMetrics.density
+                        val px = tx * density
+                        val py = ty * density
+                        view.post {
+                            view.scaleX = scale
+                            view.scaleY = scale
+                            view.translationX = px
+                            view.translationY = py
+                        }
+                    }
+                    result.success(null)
+                }
                 "dispose" -> {
-                    players.remove(id)?.release()
+                    dispose(id)
                     result.success(null)
                 }
                 "probeVideoInfo" -> {
@@ -70,11 +92,13 @@ class VideoHost(messenger: BinaryMessenger) {
         }
     }
 
-    fun register(id: String, player: ExoPlayer) {
+    fun register(id: String, player: ExoPlayer, view: View) {
         players[id] = player
+        views[id] = view
     }
 
     fun dispose(id: String) {
+        views.remove(id)
         players.remove(id)?.release()
     }
 
@@ -150,13 +174,20 @@ class VideoPlatformView(
     private val loop = params["loop"] as? Boolean ?: false
     private val startMuted = params["muted"] as? Boolean ?: false
     private val player: ExoPlayer = ExoPlayer.Builder(context).build()
-    private val playerView: PlayerView = PlayerView(context)
+    private val textureView = TextureView(context)
+    private val aspectLayout = AspectFrameLayout(context)
+    private val containerView = FrameLayout(context).apply {
+        setBackgroundColor(Color.BLACK)
+        clipChildren = true
+        aspectLayout.addView(
+            textureView,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        )
+        addView(aspectLayout, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
 
     init {
-        playerView.useController = false
-        playerView.setShutterBackgroundColor(android.graphics.Color.BLACK)
-        playerView.setKeepContentOnPlayerReset(true)
-        playerView.player = player
+        player.setVideoTextureView(textureView)
         player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.volume = if (startMuted) 0f else 1f
         val mediaSource = ProgressiveMediaSource.Factory(GocryptfsDataSource.Factory(sessionId, path))
@@ -164,10 +195,10 @@ class VideoPlatformView(
         player.setMediaSource(mediaSource)
         player.addListener(this)
         player.prepare()
-        host.register(id, player)
+        host.register(id, player, containerView)
     }
 
-    override fun getView(): View = playerView
+    override fun getView(): View = containerView
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         when (playbackState) {
@@ -186,6 +217,13 @@ class VideoPlatformView(
         }
     }
 
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        if (videoSize.width > 0 && videoSize.height > 0) {
+            aspectLayout.aspectRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+            aspectLayout.requestLayout()
+        }
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         host.emit(mapOf("id" to id, "type" to "playing", "playing" to isPlaying))
     }
@@ -196,5 +234,41 @@ class VideoPlatformView(
 
     override fun dispose() {
         host.dispose(id)
+    }
+}
+
+/** Centered fit layout so video keeps its aspect ratio inside the platform view. */
+private class AspectFrameLayout(context: Context) : FrameLayout(context) {
+    var aspectRatio: Float = 0f
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val child = getChildAt(0)
+        if (child != null && w > 0 && h > 0) {
+            var cw = w
+            var ch = h
+            if (aspectRatio > 0f) {
+                ch = (w / aspectRatio).toInt()
+                if (ch > h) {
+                    ch = h
+                    cw = (h * aspectRatio).toInt()
+                }
+            }
+            child.measure(
+                MeasureSpec.makeMeasureSpec(cw.coerceAtLeast(0), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(ch.coerceAtLeast(0), MeasureSpec.EXACTLY)
+            )
+        }
+        setMeasuredDimension(w, h)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val child = getChildAt(0) ?: return
+        val cw = child.measuredWidth
+        val ch = child.measuredHeight
+        val l = ((right - left) - cw) / 2
+        val t = ((bottom - top) - ch) / 2
+        child.layout(l, t, l + cw, t + ch)
     }
 }

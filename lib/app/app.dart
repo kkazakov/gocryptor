@@ -14,8 +14,7 @@ import '../features/browser/device_folder_picker_screen.dart';
 import '../features/browser/device_media_picker_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/vaults/home_screen.dart';
-import '../features/viewer/image_viewer_screen.dart';
-import '../features/viewer/video_viewer_screen.dart';
+import '../features/viewer/media_viewer_screen.dart';
 import 'theme.dart';
 
 class GocryptorApp extends ConsumerStatefulWidget {
@@ -42,8 +41,7 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
         if (!loc.startsWith('/vault')) return null;
         if (!ref.read(vaultSessionProvider).isUnlocked) return '/';
         final extra = state.extra;
-        if (loc.endsWith('/image') && extra is! ImageViewerArgs) return '/';
-        if (loc.endsWith('/video') && extra is! VideoViewerArgs) return '/';
+        if (loc.endsWith('/media') && extra is! MediaViewerArgs) return '/';
         if (loc.endsWith('/import') && extra is! MediaImportArgs) return '/';
         if (loc.endsWith('/device-folders') && extra is! DeviceFolderPickerArgs) return '/';
         return null;
@@ -56,12 +54,8 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
           builder: (context, state) => VaultBrowserScreen(vaultId: state.pathParameters['vaultId']!),
         ),
         GoRoute(
-          path: '/vault/:vaultId/image',
-          builder: (context, state) => ImageViewerScreen(args: state.extra as ImageViewerArgs),
-        ),
-        GoRoute(
-          path: '/vault/:vaultId/video',
-          builder: (context, state) => VideoViewerScreen(args: state.extra as VideoViewerArgs),
+          path: '/vault/:vaultId/media',
+          builder: (context, state) => MediaViewerScreen(args: state.extra as MediaViewerArgs),
         ),
         GoRoute(
           path: '/vault/:vaultId/import',

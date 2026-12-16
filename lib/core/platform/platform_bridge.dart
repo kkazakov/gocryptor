@@ -106,6 +106,9 @@ class PlatformBridge {
   Future<void> videoSetMuted(String id, bool muted) =>
       _videoInvoke('setMuted', id, extra: {'muted': muted});
 
+  Future<void> videoSetZoom(String id, {required double scale, required double tx, required double ty}) =>
+      _videoInvoke('setZoom', id, extra: {'scale': scale, 'tx': tx, 'ty': ty});
+
   Future<void> videoDispose(String id) => _videoInvoke('dispose', id);
 
   Future<int> videoGetPosition(String id) async {
