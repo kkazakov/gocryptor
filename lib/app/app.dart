@@ -28,11 +28,13 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
   bool _updateDialogShown = false;
+  Timer? _inactivityTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
     _router = GoRouter(
       navigatorKey: _navigatorKey,
       initialLocation: '/',
@@ -68,6 +70,41 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
       ],
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeCheckForUpdates());
+  }
+
+  bool _onHardwareKey(KeyEvent event) {
+    _noteActivity();
+    return false;
+  }
+
+  void _armInactivityTimer() {
+    _inactivityTimer?.cancel();
+    _inactivityTimer = null;
+    if (!mounted) return;
+    if (!ref.read(vaultSessionProvider).isUnlocked) return;
+    if (!ref.read(autoLockInactivityProvider)) return;
+    final timeout = ref.read(inactivityLockTimeoutProvider);
+    _inactivityTimer = Timer(timeout, () {
+      _inactivityTimer = null;
+      if (!mounted) return;
+      if (!ref.read(autoLockInactivityProvider)) return;
+      if (ref.read(vaultSessionProvider).isUnlocked) {
+        unawaited(ref.read(vaultSessionProvider.notifier).lock());
+      }
+    });
+  }
+
+  void _cancelInactivityTimer() {
+    _inactivityTimer?.cancel();
+    _inactivityTimer = null;
+  }
+
+  /// Any touch, scroll, pointer or key press counts as activity and restarts
+  /// the idle countdown while a vault is unlocked.
+  void _noteActivity() {
+    if (!mounted) return;
+    if (!ref.read(vaultSessionProvider).isUnlocked) return;
+    _armInactivityTimer();
   }
 
   Future<void> _maybeCheckForUpdates() async {
@@ -126,6 +163,8 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
 
   @override
   void dispose() {
+    _cancelInactivityTimer();
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     WidgetsBinding.instance.removeObserver(this);
     _router.dispose();
     super.dispose();
@@ -149,10 +188,20 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
 
     ref.listen<VaultSessionState>(vaultSessionProvider, (previous, next) {
       final wasUnlocked = previous?.isUnlocked ?? false;
-      if (wasUnlocked && !next.isUnlocked) {
+      if (!wasUnlocked && next.isUnlocked) {
+        _armInactivityTimer();
+      } else if (wasUnlocked && !next.isUnlocked) {
+        _cancelInactivityTimer();
         _navigatorKey.currentState?.popUntil((route) => route.isFirst);
         _router.go('/');
         FocusManager.instance.primaryFocus?.unfocus();
+      }
+    });
+    ref.listen<bool>(autoLockInactivityProvider, (previous, next) {
+      if (next) {
+        _noteActivity();
+      } else {
+        _cancelInactivityTimer();
       }
     });
 
@@ -174,7 +223,12 @@ class _GocryptorAppState extends ConsumerState<GocryptorApp> with WidgetsBinding
             systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
             systemNavigationBarContrastEnforced: false,
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _noteActivity(),
+            onPointerSignal: (_) => _noteActivity(),
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

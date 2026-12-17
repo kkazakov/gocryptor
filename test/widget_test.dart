@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gocryptor/app/app.dart';
 import 'package:gocryptor/app/theme.dart';
+import 'package:gocryptor/core/crypto/session_controller.dart';
+import 'package:gocryptor/core/models/vault.dart';
 import 'package:gocryptor/core/storage/providers.dart';
 import 'package:gocryptor/features/vaults/home_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,5 +100,59 @@ void main() {
     await container.read(checkUpdatesOnStartProvider.notifier).setEnabled(true);
     expect(container.read(checkUpdatesOnStartProvider), isTrue);
     expect(prefs.getBool('check_updates_on_start'), isTrue);
+  });
+
+
+  test('inactivity lock defaults to on with a 5 minute timeout and persists off', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+    addTearDown(container.dispose);
+    expect(container.read(autoLockInactivityProvider), isTrue);
+    expect(container.read(inactivityLockTimeoutProvider), const Duration(minutes: 5));
+    await container.read(autoLockInactivityProvider.notifier).setEnabled(false);
+    expect(container.read(autoLockInactivityProvider), isFalse);
+    expect(prefs.getBool('lock_inactivity'), isFalse);
+    await container.read(autoLockInactivityProvider.notifier).setEnabled(true);
+    expect(container.read(autoLockInactivityProvider), isTrue);
+    expect(prefs.getBool('lock_inactivity'), isTrue);
+  });
+
+  testWidgets('open vault locks after inactivity, activity resets timer, disabled disables it', (tester) async {
+    SharedPreferences.setMockInitialValues({'check_updates_on_start': false});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      inactivityLockTimeoutProvider.overrideWithValue(const Duration(milliseconds: 500)),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const GocryptorApp()));
+    await tester.pump();
+
+    final vault = Vault(id: 'v1', name: 'Vault', path: '/tmp/vault', addedAt: DateTime(2026, 1, 1));
+    container.read(vaultSessionProvider.notifier).activate(999001, vault);
+    await tester.pump();
+    expect(container.read(vaultSessionProvider).isUnlocked, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(vaultSessionProvider).isUnlocked, isTrue);
+
+    // A touch restarts the countdown.
+    await tester.tapAt(const Offset(200, 200));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(vaultSessionProvider).isUnlocked, isTrue);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(container.read(vaultSessionProvider).isUnlocked, isFalse);
+
+    // With the setting off there is no idle lock.
+    await container.read(autoLockInactivityProvider.notifier).setEnabled(false);
+    container.read(vaultSessionProvider.notifier).activate(999002, vault);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(container.read(vaultSessionProvider).isUnlocked, isTrue);
+
+    unawaited(container.read(vaultSessionProvider.notifier).lock());
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

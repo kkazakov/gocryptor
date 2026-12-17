@@ -104,6 +104,30 @@ class CheckUpdatesOnStartController extends Notifier<bool> {
   }
 }
 
+// ---------------- Inactivity lock ----------------
+
+/// Default idle timeout for locking an open vault. Overridable in tests.
+final inactivityLockTimeoutProvider = Provider<Duration>((ref) => const Duration(minutes: 5));
+
+final autoLockInactivityProvider =
+    NotifierProvider<AutoLockInactivityController, bool>(AutoLockInactivityController.new);
+
+class AutoLockInactivityController extends Notifier<bool> {
+  static const _key = 'lock_inactivity';
+
+  @override
+  bool build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return prefs.getBool(_key) ?? true;
+  }
+
+  Future<void> setEnabled(bool value) async {
+    if (state == value) return;
+    state = value;
+    await ref.read(sharedPreferencesProvider).setBool(_key, value);
+  }
+}
+
 // ---------------- Vault registry ----------------
 
 final vaultRegistryProvider = NotifierProvider<VaultRegistry, List<Vault>>(VaultRegistry.new);

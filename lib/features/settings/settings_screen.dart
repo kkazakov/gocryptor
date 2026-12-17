@@ -17,6 +17,7 @@ class SettingsScreen extends ConsumerWidget {
     final loopVideos = ref.watch(loopVideoProvider);
     final startMuted = ref.watch(startMutedVideoProvider);
     final checkUpdates = ref.watch(checkUpdatesOnStartProvider);
+    final autoLock = ref.watch(autoLockInactivityProvider);
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width >= 600 ? 32.0 : 24.0;
 
@@ -136,6 +137,22 @@ class SettingsScreen extends ConsumerWidget {
                   style: uiStyle(size: 12.5, weight: FontWeight.w500, color: c.muted),
                 ),
                 const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: c.line),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 4, 10, 4),
+                  child: _SwitchRow(
+                    title: 'Lock after 5 minutes of inactivity',
+                    description: 'Close the open vault when there’s no interaction',
+                    value: autoLock,
+                    onChanged: (value) =>
+                        ref.read(autoLockInactivityProvider.notifier).setEnabled(value),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Container(
                   decoration: BoxDecoration(
                     color: c.surface,
