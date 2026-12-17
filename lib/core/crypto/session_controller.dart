@@ -131,8 +131,11 @@ class DecryptedImageCache {
       _pending.remove(job.key);
       if (image != null) {
         if (_images.length >= _maxImages) {
-          final oldestKey = _images.keys.first;
-          _images.remove(oldestKey)?.dispose();
+          // Drop the reference only. Widgets may still be painting this
+          // decoded image (e.g. a filmstrip or a grid tile); disposing it here
+          // turns those widgets grey. The GC finalizer releases the native
+          // image once nothing references it anymore.
+          _images.remove(_images.keys.first);
         }
         _images[job.key] = image;
       }
@@ -146,9 +149,9 @@ class DecryptedImageCache {
 
   void clear() {
     _generation++;
-    for (final image in _images.values) {
-      image.dispose();
-    }
+    // Do not dispose here: widgets may still paint these images during the
+    // route transition out of a vault. Letting them become unreachable frees
+    // the native memory via GC finalizers.
     _images.clear();
     _pending.clear();
     while (_queue.isNotEmpty) {

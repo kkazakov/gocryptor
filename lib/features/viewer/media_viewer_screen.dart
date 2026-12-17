@@ -74,7 +74,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   String? _activeVideoId;
   StreamSubscription<Map<String, dynamic>>? _videoEvents;
   Timer? _videoTicker;
-  Timer? _hideTimer;
   bool _videoReady = false;
   bool _videoPlaying = false;
   bool _videoEnded = false;
@@ -87,11 +86,12 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
 
   VaultEntry get _current => _entries[_index];
   bool get _currentIsVideo => _current.isVideo;
-  PlatformBridge get _bridge => ref.read(platformBridgeProvider);
+  late final PlatformBridge _bridge;
 
   @override
   void initState() {
     super.initState();
+    _bridge = ref.read(platformBridgeProvider);
     _entries = List<VaultEntry>.of(widget.args.entries);
     final last = _entries.length - 1;
     _index = last <= 0 ? 0 : widget.args.initialIndex.clamp(0, last);
@@ -107,7 +107,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   void dispose() {
     _disposed = true;
     _videoTicker?.cancel();
-    _hideTimer?.cancel();
     _videoEvents?.cancel();
     final id = _activeVideoId;
     if (id != null) unawaited(_bridge.videoDispose(id));
@@ -120,7 +119,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
 
   void _onIndexChanged() {
     final oldId = _activeVideoId;
-    _cancelHide();
     if (oldId != null) unawaited(_bridge.videoDispose(oldId));
     _activeVideoId = null;
     _videoReady = false;
@@ -144,7 +142,8 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     if (i == _index || i < 0 || i >= _entries.length) return;
     setState(() {
       _index = i;
-      _chrome = true;
+      // Keep the current chrome visibility: if the user hid the top bar and
+      // filmstrip with a tap, swiping must not bring them back.
       _onIndexChanged();
     });
   }
@@ -153,7 +152,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     if (i < 0 || i >= _entries.length || i == _index) return;
     setState(() {
       _index = i;
-      _chrome = true;
       _onIndexChanged();
     });
     if (!_pageController.hasClients) return;
@@ -184,21 +182,14 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
           _videoPlaying = event['playing'] == true;
           _videoError = null;
         });
-        if (_videoPlaying) _scheduleHide();
       case 'playing':
         final playing = event['playing'] == true;
         setState(() {
           _videoPlaying = playing;
           if (playing) _videoEnded = false;
         });
-        if (playing) {
-          _scheduleHide();
-        } else {
-          _cancelHide();
-          if (!_videoEnded && mounted) setState(() => _chrome = true);
-        }
+        if (!playing && !_videoEnded && mounted) setState(() => _chrome = true);
       case 'ended':
-        _cancelHide();
         setState(() {
           _videoEnded = true;
           _videoPlaying = false;
@@ -206,7 +197,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
           _chrome = true;
         });
       case 'error':
-        _cancelHide();
         setState(() {
           _videoError = (event['message'] as String?) ?? 'This video couldn’t be played.';
           _videoPlaying = false;
@@ -221,21 +211,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     final pos = await _bridge.videoGetPosition(id);
     if (_disposed || !mounted || !_videoPlaying || id != _activeVideoId) return;
     setState(() => _videoPositionMs = pos);
-  }
-
-  void _scheduleHide() {
-    _hideTimer?.cancel();
-    _hideTimer = Timer(const Duration(milliseconds: 3400), () {
-      if (!mounted || _disposed) return;
-      if (_currentIsVideo && _videoPlaying && _chrome && !_videoDragging) {
-        setState(() => _chrome = false);
-      }
-    });
-  }
-
-  void _cancelHide() {
-    _hideTimer?.cancel();
-    _hideTimer = null;
   }
 
   // ---------------- zoom / swipe gestures ----------------
@@ -279,11 +254,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   void _toggleChrome() {
     if (_busy) return;
     setState(() => _chrome = !_chrome);
-    if (_chrome && _currentIsVideo && _videoPlaying) {
-      _scheduleHide();
-    } else if (!_chrome) {
-      _cancelHide();
-    }
   }
 
   Future<void> _togglePlay() async {
@@ -314,7 +284,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
       _videoEnded = false;
     });
     await _bridge.videoSeek(id, target);
-    if (_videoPlaying) _scheduleHide();
   }
 
   Future<void> _toggleMute() async {
@@ -323,7 +292,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
     final next = !_videoMuted;
     setState(() => _videoMuted = next);
     await _bridge.videoSetMuted(id, next);
-    if (_videoPlaying) _scheduleHide();
   }
 
   Future<void> _toggleFullscreen() async {
@@ -651,15 +619,21 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
       sessionId: widget.args.sessionId,
       entry: entry,
     );
-    if (!isCurrent || (_scale <= 1.001 && _swipeDx.abs() < 0.01)) {
-      return content;
-    }
+    // Keep the same widget tree while zooming/swiping so the decoded image and
+    // scroll state are never torn down and rebuilt mid-gesture (which could
+    // flash a placeholder or lose the frame).
+    final scale = isCurrent ? _scale : 1.0;
+    final offset = isCurrent ? _offset : Offset.zero;
+    final swipeDx = isCurrent ? _swipeDx : 0.0;
+    final matrix = (scale <= 1.001 && offset == Offset.zero && swipeDx.abs() < 0.001)
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+          ..translateByDouble(offset.dx + swipeDx, offset.dy, 0, 1)
+          ..scaleByDouble(scale, scale, 1, 1));
     return ClipRect(
       child: Transform(
         alignment: Alignment.center,
-        transform: Matrix4.identity()
-          ..translateByDouble(_offset.dx + _swipeDx, _offset.dy, 0, 1)
-          ..scaleByDouble(_scale, _scale, 1, 1),
+        transform: matrix,
         child: content,
       ),
     );
@@ -783,7 +757,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                         max: duration.toDouble(),
                         onChanged: (_videoReady && _videoDurationMs > 0)
                             ? (v) {
-                                _cancelHide();
                                 setState(() {
                                   _videoDragging = true;
                                   _videoDragMs = v.round();
@@ -909,7 +882,20 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
   List<Widget> _buildTabletChrome(VaultEntry entry) {
     final wide = MediaQuery.sizeOf(context).width >= 840;
     if (!wide) return const [];
+    // Build only a small centered window of thumbnails around the current
+    // item. Folders can hold hundreds of photos/videos; building one widget
+    // per item would decode everything at once and stall the viewer.
+    const windowSize = 11;
+    final total = _entries.length;
+    final start = total <= windowSize
+        ? 0
+        : (_index - windowSize ~/ 2).clamp(0, total - windowSize);
+    final end = start + windowSize < total ? start + windowSize : total;
+    final compact = MediaQuery.sizeOf(context).width < 1000;
+    final reservedBottom = _currentIsVideo && _chrome ? 104.0 : 14.0;
     return [
+      // Filmstrip + bottom gradient follow the same chrome visibility as the
+      // top bar: a tap on the media hides them, a second tap brings them back.
       Positioned(
         left: 0,
         right: 0,
@@ -920,12 +906,12 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
             opacity: _chrome ? 1 : 0,
             duration: const Duration(milliseconds: 160),
             child: Container(
-              height: 190,
+              height: 150,
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x00040806), Color(0xD1040806)],
+                  colors: [Color(0x00040806), Color(0xB8040806)],
                 ),
               ),
             ),
@@ -936,15 +922,17 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
         left: 0,
         right: 0,
         bottom: 0,
-        child: SafeArea(
-          top: false,
-          child: IgnorePointer(
-            ignoring: !_chrome,
-            child: AnimatedOpacity(
-              opacity: _chrome ? 1 : 0,
-              duration: const Duration(milliseconds: 160),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, _currentIsVideo && _chrome ? 104 : 14),
+        child: IgnorePointer(
+          ignoring: !_chrome || _busy,
+          child: AnimatedOpacity(
+            opacity: _chrome ? 1 : 0,
+            duration: const Duration(milliseconds: 160),
+            child: SafeArea(
+              top: false,
+              child: AnimatedPadding(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOut,
+                padding: EdgeInsets.fromLTRB(16, 0, 16, reservedBottom),
                 child: SizedBox(
                   height: 66,
                   child: Center(
@@ -953,7 +941,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          for (var i = 0; i < _entries.length; i++)
+                          for (var i = start; i < end; i++)
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 4.5),
                               child: _FilmstripThumb(
@@ -974,7 +962,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen> {
           ),
         ),
       ),
-      if (_scale <= 1.01)
+      if (!compact && _scale <= 1.01)
         Positioned.fill(
           child: IgnorePointer(
             ignoring: !_chrome,

@@ -195,7 +195,12 @@ class VideoPlatformView(
         player.setMediaSource(mediaSource)
         player.addListener(this)
         player.prepare()
-        host.register(id, player, containerView)
+        // Zoom the TextureView itself, not the root platform view: Flutter
+        // manages the root view's layout/transform for platform views, and
+        // scaling it directly can leave the embedded texture blank on some
+        // devices. aspectLayout is full-screen, so scaling its child clips to
+        // the screen rather than the video's aspect-fit box.
+        host.register(id, player, textureView)
     }
 
     override fun getView(): View = containerView
