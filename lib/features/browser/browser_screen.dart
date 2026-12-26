@@ -40,7 +40,9 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
   String? _error;
   int _seq = 0;
   String? _operation;
-  BrowserViewMode _viewMode = BrowserViewMode.grid;
+  late BrowserViewMode _viewMode;
+  late EntrySort _order;
+  late bool _orderFolders;
 
   final Map<String, int> _videoDurations = {};
   final Map<String, Uint8List> _videoThumbs = {};
@@ -55,7 +57,10 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
   @override
   void initState() {
     super.initState();
-    _viewMode = ref.read(viewModeStoreProvider).modeFor(widget.vaultId);
+    final store = ref.read(viewModeStoreProvider);
+    _viewMode = store.modeFor(widget.vaultId);
+    _order = store.sortFor(widget.vaultId);
+    _orderFolders = store.orderFoldersFor(widget.vaultId);
     _load('/');
   }
 
@@ -79,6 +84,31 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
     unawaited(ref.read(viewModeStoreProvider).setMode(widget.vaultId, mode));
   }
 
+  void _sort(List<VaultEntry> entries) {
+    sortEntries(entries, order: _order, orderFolders: _orderFolders);
+  }
+
+  void _setSort(EntrySort order, bool orderFolders) {
+    if (_order == order && _orderFolders == orderFolders) return;
+    final store = ref.read(viewModeStoreProvider);
+    if (_order != order) unawaited(store.setSort(widget.vaultId, order));
+    if (_orderFolders != orderFolders) unawaited(store.setOrderFolders(widget.vaultId, orderFolders));
+    final oldFolderOrder = _orderFolders ? _order : EntrySort.alphabeticalAsc;
+    final newFolderOrder = orderFolders ? order : EntrySort.alphabeticalAsc;
+    setState(() {
+      if (_order != order || oldFolderOrder != newFolderOrder) {
+        sortEntries(_entries, order: order, orderFolders: orderFolders);
+      }
+      if (oldFolderOrder != newFolderOrder) {
+        for (final children in _treeChildren.values) {
+          sortEntries(children, order: newFolderOrder);
+        }
+      }
+      _order = order;
+      _orderFolders = orderFolders;
+    });
+  }
+
   Future<void> _load(String path) async {
     final session = ref.read(vaultSessionProvider).session;
     if (session == null) return;
@@ -92,6 +122,7 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
     try {
       final entries = await listInBackground(session.sessionId, path);
       if (!mounted || seq != _seq) return;
+      _sort(entries);
       setState(() {
         _entries = entries;
         _loading = false;
@@ -135,9 +166,9 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
     try {
       final entries = await listInBackground(session.sessionId, dir);
       if (!mounted) return;
-      setState(() {
-        _treeChildren[dir] = entries.where((e) => e.isFolder).toList();
-      });
+      final folders = entries.where((e) => e.isFolder).toList();
+      _sort(folders);
+      setState(() => _treeChildren[dir] = folders);
     } catch (_) {
       if (mounted) setState(() => _treeChildren[dir] = const []);
     } finally {
@@ -611,8 +642,11 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text(_countLabel(), style: uiStyle(size: 12.5, color: c.muted)),
-                    const Spacer(),
+                    Expanded(
+                      child: Text(_countLabel(), style: uiStyle(size: 12.5, color: c.muted)),
+                    ),
+                    _sortMenu(),
+                    const SizedBox(width: 6),
                     _ViewModeToggle(mode: _viewMode, onChanged: _setMode),
                   ],
                 ),
@@ -673,6 +707,7 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
                         iconSize: 21,
                         size: 38,
                       ),
+                      _sortMenu(),
                       const SizedBox(width: 6),
                       _ViewModeToggle(mode: _viewMode, onChanged: _setMode),
                     ],
@@ -809,6 +844,48 @@ class _VaultBrowserScreenState extends ConsumerState<VaultBrowserScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _sortMenu() {
+    final c = context.colors;
+    return MenuAnchor(
+      consumeOutsideTap: true,
+      reservedPadding: const EdgeInsets.all(16),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(c.surface),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.line),
+        )),
+      ),
+      builder: (context, controller, child) => SquareIconButton(
+        icon: Icons.sort_rounded,
+        tooltip: 'Sort by',
+        size: 44,
+        onTap: () => controller.isOpen ? controller.close() : controller.open(),
+      ),
+      menuChildren: [
+        for (final order in EntrySort.values)
+          RadioMenuButton<EntrySort>(
+            value: order,
+            groupValue: _order,
+            onChanged: (value) => _setSort(value!, _orderFolders),
+            child: Text(switch (order) {
+              EntrySort.modifiedAsc => 'Modified: oldest first',
+              EntrySort.modifiedDesc => 'Modified: newest first',
+              EntrySort.alphabeticalAsc => 'Alphabetical: A–Z',
+              EntrySort.alphabeticalDesc => 'Alphabetical: Z–A',
+            }),
+          ),
+        const Divider(),
+        CheckboxMenuButton(
+          value: _orderFolders,
+          closeOnActivate: false,
+          onChanged: (value) => _setSort(_order, value!),
+          child: const Text('Order folders, too'),
+        ),
+      ],
     );
   }
 

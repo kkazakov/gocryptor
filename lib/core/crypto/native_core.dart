@@ -415,10 +415,11 @@ Future<void> closeVaultInBackground(int sessionId) {
   return Isolate.run(() => NativeCore.instance.close(sessionId));
 }
 
-Future<List<VaultEntry>> listInBackground(int sessionId, String dir) async {
-  final native = await Isolate.run<List<NativeEntry>>(() => NativeCore.instance.list(sessionId, dir));
-  final entries = native.map((e) => VaultEntry.fromNative(e, dir)).toList();
-  return sortEntries(entries);
+Future<List<VaultEntry>> listInBackground(int sessionId, String dir) {
+  return Isolate.run(() {
+    final native = NativeCore.instance.list(sessionId, dir);
+    return native.map((e) => VaultEntry.fromNative(e, dir)).toList();
+  });
 }
 
 Future<Uint8List> readFileInBackground(int sessionId, String path) async {

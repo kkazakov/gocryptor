@@ -37,12 +37,13 @@ void main() {
         expect(pw.every((b) => b == 0), isTrue, reason: 'password copy is wiped');
         final sid = result.sessionId;
         try {
-          final root = sortEntries(core.list(sid, '/').map((e) => VaultEntry.fromNative(e, '/')).toList());
+          final root = core.list(sid, '/').map((e) => VaultEntry.fromNative(e, '/')).toList();
+          sortEntries(root, order: EntrySort.alphabeticalAsc);
           expect(root.map((e) => e.name).toList(), ['Photos', 'Über Ordner', 'hello.txt', 'zero.txt']);
           expect(root.map((e) => e.kind).toList(),
               [EntryKind.folder, EntryKind.folder, EntryKind.other, EntryKind.other]);
 
-          final photos = sortEntries(core.list(sid, '/Photos/2025').map((e) => VaultEntry.fromNative(e, '/Photos/2025')).toList());
+          final photos = core.list(sid, '/Photos/2025').map((e) => VaultEntry.fromNative(e, '/Photos/2025'));
           expect(photos.firstWhere((e) => e.name.startsWith('a very long')).name,
               'a very long file name that should exceed the short name limit when encrypted by gocryptfs 0123456789 0123456789.txt');
 
@@ -120,7 +121,7 @@ void main() {
       try {
         // Copy a whole folder tree inside the vault.
         await copyFileInBackground(sid, '/Photos', '/Photos Copy');
-        var copiedRoot = sortEntries(await listInBackground(sid, '/'));
+        final copiedRoot = await listInBackground(sid, '/');
         expect(copiedRoot.map((e) => e.name).toSet(), {'Photos', 'Photos Copy', 'Über Ordner', 'hello.txt', 'zero.txt'});
         final copiedTree = await listInBackground(sid, '/Photos Copy/2025');
         expect(copiedTree, hasLength(2));

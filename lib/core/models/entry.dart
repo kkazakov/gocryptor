@@ -125,21 +125,36 @@ String baseName(String path) {
   return idx < 0 ? trimmed : trimmed.substring(idx + 1);
 }
 
-/// Orders folders first, then images, videos, other files; natural name order inside groups.
-List<VaultEntry> sortEntries(List<VaultEntry> entries) {
-  int rank(EntryKind k) => switch (k) {
-        EntryKind.folder => 0,
-        EntryKind.image => 1,
-        EntryKind.video => 2,
-        EntryKind.other => 3,
-      };
-  final copy = List<VaultEntry>.of(entries);
-  copy.sort((a, b) {
-    final r = rank(a.kind).compareTo(rank(b.kind));
-    if (r != 0) return r;
-    return naturalCompare(a.name, b.name);
+enum EntrySort { modifiedAsc, modifiedDesc, alphabeticalAsc, alphabeticalDesc }
+
+/// Sorts in place. Unknown dates come last, with name as the tie-breaker.
+void sortEntries(
+  List<VaultEntry> entries, {
+  EntrySort order = EntrySort.modifiedDesc,
+  bool orderFolders = true,
+}) {
+  if (entries.length < 2) return;
+  entries.sort((a, b) {
+    if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
+    final by = a.isFolder && !orderFolders ? EntrySort.alphabeticalAsc : order;
+    switch (by) {
+      case EntrySort.alphabeticalAsc:
+        return naturalCompare(a.name, b.name);
+      case EntrySort.alphabeticalDesc:
+        return naturalCompare(b.name, a.name);
+      case EntrySort.modifiedAsc:
+      case EntrySort.modifiedDesc:
+        final left = a.modified;
+        final right = b.modified;
+        if (left != null && right != null) {
+          final cmp = left.compareTo(right);
+          if (cmp != 0) return by == EntrySort.modifiedAsc ? cmp : -cmp;
+        } else if (left != right) {
+          return left == null ? 1 : -1;
+        }
+        return naturalCompare(a.name, b.name);
+    }
   });
-  return copy;
 }
 
 int naturalCompare(String a, String b) {
@@ -161,11 +176,19 @@ int naturalCompare(String a, String b) {
       while (jb < lb.length && lb.codeUnitAt(jb) >= 0x30 && lb.codeUnitAt(jb) <= 0x39) {
         jb++;
       }
-      final na = int.parse(la.substring(i, ia));
-      final nb = int.parse(lb.substring(j, jb));
-      if (na != nb) return na.compareTo(nb);
-      i = ia;
-      j = jb;
+      // Compare digit runs without overflowing on long numeric filenames.
+      while (i < ia && la.codeUnitAt(i) == 0x30) {
+        i++;
+      }
+      while (j < jb && lb.codeUnitAt(j) == 0x30) {
+        j++;
+      }
+      final digits = (ia - i).compareTo(jb - j);
+      if (digits != 0) return digits;
+      while (i < ia) {
+        final diff = la.codeUnitAt(i++) - lb.codeUnitAt(j++);
+        if (diff != 0) return diff;
+      }
       continue;
     }
     if (ca != cb) return ca.compareTo(cb);

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import '../models/entry.dart';
 import '../models/vault.dart';
 import '../platform/platform_bridge.dart';
 
@@ -192,4 +193,17 @@ class ViewModeStore {
 
   Future<void> setMode(String vaultId, BrowserViewMode mode) =>
       _prefs.setString('view_mode_$vaultId', mode.name);
+
+  EntrySort sortFor(String vaultId) {
+    final name = _prefs.getString('sort_order_$vaultId');
+    return EntrySort.values.firstWhere((order) => order.name == name, orElse: () => EntrySort.modifiedDesc);
+  }
+
+  Future<void> setSort(String vaultId, EntrySort order) =>
+      _prefs.setString('sort_order_$vaultId', order.name);
+
+  bool orderFoldersFor(String vaultId) => _prefs.getBool('order_folders_$vaultId') ?? true;
+
+  Future<void> setOrderFolders(String vaultId, bool value) =>
+      _prefs.setBool('order_folders_$vaultId', value);
 }

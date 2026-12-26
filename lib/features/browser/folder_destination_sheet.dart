@@ -67,7 +67,9 @@ class _FolderDestinationSheetState extends State<_FolderDestinationSheet> {
       final entries = await listInBackground(widget.sessionId, dir);
       if (!mounted) return;
       setState(() {
-        _children[dir] = entries.where((e) => e.isFolder).toList();
+        final folders = entries.where((e) => e.isFolder).toList();
+        sortEntries(folders, order: EntrySort.alphabeticalAsc);
+        _children[dir] = folders;
         if (dir == '/') _initialLoading = false;
       });
     } catch (_) {
